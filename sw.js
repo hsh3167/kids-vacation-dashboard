@@ -1,10 +1,12 @@
-const CACHE_NAME = 'starlight-vacation-v2';
+const CACHE_NAME = 'starlight-vacation-v3';
 const ASSETS = [
   './',
   './index.html',
   './manifest.webmanifest',
+  './firebase-applet-config.json',
   './css/styles.css',
   './js/data.js',
+  './js/firebase.js',
   './js/sound.js',
   './js/confetti.js',
   './js/app.js',
@@ -30,7 +32,6 @@ self.addEventListener('activate', (event) => {
   );
 });
 
-// Network-first with offline cache fallback so GitHub Pages updates appear right away
 self.addEventListener('fetch', (event) => {
   if (event.request.method !== 'GET') return;
   const url = new URL(event.request.url);

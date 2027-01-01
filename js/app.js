@@ -12,33 +12,44 @@ import {
 } from './data.js';
 import { sound } from './sound.js';
 import { confetti, spawnFloatPopup } from './confetti.js';
+import {
+  initFirebaseSync,
+  signInWithGoogleForSync,
+  signOutFromSync,
+  getSyncUser,
+  pushBoardStateToCloud,
+} from './firebase.js';
 
 // ============================================================================
-// State & Persistence
+// State & Persistence (Local + Real-Time Cloud Sync)
 // ============================================================================
+
+function mergeWithDefaults(parsed) {
+  const base = createInitialState();
+  if (!parsed || typeof parsed !== 'object') return base;
+  return {
+    ...base,
+    ...parsed,
+    config: {
+      ...base.config,
+      ...(parsed.config || {}),
+      dayTypeMeta: {
+        ...base.config.dayTypeMeta,
+        ...((parsed.config && parsed.config.dayTypeMeta) || {}),
+      },
+      schedules: {
+        ...base.config.schedules,
+        ...((parsed.config && parsed.config.schedules) || {}),
+      },
+    },
+  };
+}
 
 function loadState() {
   try {
     const raw = localStorage.getItem(STORAGE_KEY);
     if (!raw) return createInitialState();
-    const parsed = JSON.parse(raw);
-    const base = createInitialState();
-    return {
-      ...base,
-      ...parsed,
-      config: {
-        ...base.config,
-        ...(parsed.config || {}),
-        dayTypeMeta: {
-          ...base.config.dayTypeMeta,
-          ...((parsed.config && parsed.config.dayTypeMeta) || {}),
-        },
-        schedules: {
-          ...base.config.schedules,
-          ...((parsed.config && parsed.config.schedules) || {}),
-        },
-      },
-    };
+    return mergeWithDefaults(JSON.parse(raw));
   } catch {
     return createInitialState();
   }
@@ -52,6 +63,7 @@ let lastCheckTs = 0;
 let deferredInstallPrompt = null;
 let wakeLockSentinel = null;
 let announcedAlarmKeys = new Set();
+let cloudPushTimer = null;
 
 // PIN modal runtime
 let pinBuffer = '';
@@ -66,11 +78,27 @@ let timerRunning = false;
 // Admin routine editor runtime
 let adminDayType = 'mwf';
 
-function saveState() {
+function scheduleCloudPush() {
+  if (!getSyncUser()) return;
+  if (cloudPushTimer) clearTimeout(cloudPushTimer);
+  cloudPushTimer = setTimeout(async () => {
+    try {
+      await pushBoardStateToCloud(state);
+    } catch (err) {
+      console.error('Cloud sync write failed:', err);
+      showToast('☁️ 클라우드 동기화 저장 중 오류가 발생했어요.');
+    }
+  }, 300);
+}
+
+function saveState(skipCloud = false) {
   try {
     localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
   } catch {
     showToast('저장 공간이 부족해요.');
+  }
+  if (!skipCloud) {
+    scheduleCloudPush();
   }
 }
 
@@ -1539,6 +1567,103 @@ function bindEvents() {
     closeModal('modal-admin');
     showToast('초기화가 완료되었어요.');
   });
+
+  // Real-Time Cloud Sync UI
+  $('#btn-sync-status')?.addEventListener('click', () => {
+    sound.playPop();
+    const standalone = new URL(window.location.href);
+    if (standalone.hostname === '127.0.0.1') standalone.hostname = 'localhost';
+    const linkEl = $('#sync-fallback-link');
+    if (linkEl) linkEl.href = standalone.toString();
+    if (window.self !== window.top) {
+      $('#sync-fallback-box').hidden = false;
+    }
+    openModal('modal-sync');
+  });
+
+  $('#btn-google-signin')?.addEventListener('click', async () => {
+    sound.playPop();
+    const btn = $('#btn-google-signin');
+    btn.disabled = true;
+    btn.textContent = 'Google 로그인 중...';
+    $('#sync-fallback-box').hidden = true;
+    try {
+      await signInWithGoogleForSync();
+      showToast('☁️ Google 계정으로 실시간 동기화가 연결되었어요!');
+    } catch (err) {
+      const code = err?.code || '';
+      const msg = err instanceof Error ? err.message : String(err);
+      if (
+        code === 'auth/popup-blocked' ||
+        code === 'auth/popup-closed-by-user' ||
+        code === 'auth/cancelled-popup-request' ||
+        code === 'auth/unauthorized-domain' ||
+        window.self !== window.top
+      ) {
+        $('#sync-fallback-msg').textContent =
+          code === 'auth/unauthorized-domain'
+            ? '도메인 인증이 반영 중일 수 있어요(최대 60초). 잠시 후 새로고침하거나 새 창에서 열어 보세요.'
+            : '팝업이 차단되었거나 창이 닫혔어요. 아래 링크로 새 브라우저 창에서 로그인해 주세요.';
+        $('#sync-fallback-box').hidden = false;
+      } else {
+        showToast(`로그인 오류: ${msg}`);
+      }
+    } finally {
+      btn.disabled = false;
+      btn.textContent = 'G Google 계정으로 실시간 연결하기';
+    }
+  });
+
+  $('#btn-sync-now')?.addEventListener('click', async () => {
+    sound.playPop();
+    try {
+      await pushBoardStateToCloud(state);
+      showToast('☁️ 지금 클라우드에 안전하게 저장했어요!');
+    } catch {
+      showToast('클라우드 저장 중 오류가 발생했어요.');
+    }
+  });
+
+  $('#btn-google-signout')?.addEventListener('click', async () => {
+    sound.playPop();
+    await signOutFromSync();
+    showToast('연결이 해제되었어요. 이제 이 기기에만 저장됩니다.');
+  });
+}
+
+function updateSyncUI({ connected, syncing, user, offline, error }) {
+  const pill = $('#btn-sync-status');
+  const label = $('#sync-btn-label');
+  const card = $('#sync-status-card');
+  const title = $('#sync-modal-status-title');
+  const desc = $('#sync-modal-status-desc');
+  const signinBtn = $('#btn-google-signin');
+  const syncNowBtn = $('#btn-sync-now');
+  const signoutBtn = $('#btn-google-signout');
+
+  if (!pill) return;
+
+  if (connected && user) {
+    pill.classList.add('is-connected');
+    label.textContent = syncing ? '동기화 중...' : '실시간 연결됨';
+    card.classList.add('is-connected');
+    title.textContent = `● 실시간 연결됨 (${user.email || 'Google 계정'})`;
+    desc.textContent = '이름·시간표·체크 기록·별 도장이 같은 계정으로 로그인한 모든 갤럭시 탭과 휴대폰에 실시간으로 반영됩니다.';
+    signinBtn.hidden = true;
+    syncNowBtn.hidden = false;
+    signoutBtn.hidden = false;
+  } else {
+    pill.classList.remove('is-connected');
+    label.textContent = offline ? '오프라인' : '동기화';
+    card.classList.remove('is-connected');
+    title.textContent = error ? '연결 확인 필요' : '현재 이 기기에만 저장 중';
+    desc.textContent = error
+      ? `동기화 오류: ${error}`
+      : '엄마·아빠 Google 계정으로 로그인하면 다른 갤럭시 탭과 부모님 폰에도 이름·시간표·별 도장이 실시간으로 똑같이 동기화됩니다.';
+    signinBtn.hidden = false;
+    syncNowBtn.hidden = true;
+    signoutBtn.hidden = true;
+  }
 }
 
 function init() {
@@ -1547,6 +1672,29 @@ function init() {
   setTimerMinutes(15);
   renderAll();
   setInterval(updateClockAndAlarms, 15000);
+
+  initFirebaseSync({
+    onStatusChange: updateSyncUI,
+    onRemoteState: async (remoteState, { exists }) => {
+      if (!exists) {
+        // First time this Google account connects: upload current local board to cloud
+        try {
+          await pushBoardStateToCloud(state);
+          showToast('☁️ 현재 대시보드를 클라우드에 처음 저장했어요!');
+        } catch (err) {
+          console.error('Initial cloud seed failed:', err);
+        }
+        return;
+      }
+      if (remoteState) {
+        state = mergeWithDefaults(remoteState);
+        saveState(true);
+        renderAll();
+        showToast('☁️ 다른 기기의 변경 내용이 실시간 반영되었어요!');
+      }
+    },
+  });
 }
 
 init();
+

@@ -1,0 +1,96 @@
+rules_version = '2';
+
+// Assumed Data Model:
+// - Collection /vacationBoards/{boardId} (ID: Firebase Auth UID of the parent account)
+//   - ownerId: string (required, immutable, == request.auth.uid && == boardId, 1..128 chars)
+//   - childName: string (required, 1..30 chars)
+//   - vacationTitle: string (required, 1..60 chars)
+//   - totalStarsEarned: number (required, 0..10000)
+//   - availableStars: number (required, 0..10000)
+//   - stateJson: string (required, 2..150000 chars, serialized dashboard state)
+//   - updatedByDevice: string (optional, <= 60 chars)
+//   - createdAt: timestamp (required, immutable)
+//   - updatedAt: timestamp (required)
+//
+// Access Matrix:
+// - Collection /vacationBoards/{boardId}:
+//   - get: owner only (request.auth.uid == boardId)
+//   - list: owner only (resource.data.ownerId == request.auth.uid)
+//   - create: owner only (ownerId == boardId == request.auth.uid, strict schema)
+//   - update: owner only (immutable ownerId and createdAt, strict schema)
+//   - delete: owner only (request.auth.uid == boardId)
+// - All other paths: denied by default.
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+    function isAuthenticated() {
+      return request.auth != null;
+    }
+
+    function isOwner(userId) {
+      return isAuthenticated() && request.auth.uid == userId;
+    }
+
+    function areImmutableFieldsUnchanged(fields) {
+      return !request.resource.data.diff(resource.data).affectedKeys().hasAny(fields);
+    }
+
+    function isValidVacationBoard(data) {
+      return data.keys().hasAll([
+          'ownerId',
+          'childName',
+          'vacationTitle',
+          'totalStarsEarned',
+          'availableStars',
+          'stateJson',
+          'createdAt',
+          'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'ownerId',
+          'childName',
+          'vacationTitle',
+          'totalStarsEarned',
+          'availableStars',
+          'stateJson',
+          'updatedByDevice',
+          'createdAt',
+          'updatedAt'
+        ])
+        && data.ownerId is string
+        && data.ownerId.size() > 0
+        && data.ownerId.size() <= 128
+        && data.childName is string
+        && data.childName.size() > 0
+        && data.childName.size() <= 30
+        && data.vacationTitle is string
+        && data.vacationTitle.size() > 0
+        && data.vacationTitle.size() <= 60
+        && data.totalStarsEarned is number
+        && data.totalStarsEarned >= 0
+        && data.totalStarsEarned <= 10000
+        && data.availableStars is number
+        && data.availableStars >= 0
+        && data.availableStars <= 10000
+        && data.stateJson is string
+        && data.stateJson.size() >= 2
+        && data.stateJson.size() <= 150000
+        && (!('updatedByDevice' in data) || (data.updatedByDevice is string && data.updatedByDevice.size() <= 60))
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    match /vacationBoards/{boardId} {
+      allow get: if isOwner(boardId);
+      allow list: if isAuthenticated() && resource.data.ownerId == request.auth.uid;
+      allow create: if isOwner(boardId)
+        && isValidVacationBoard(request.resource.data)
+        && request.resource.data.ownerId == boardId
+        && request.resource.data.ownerId == request.auth.uid;
+      allow update: if isOwner(boardId)
+        && isValidVacationBoard(request.resource.data)
+        && areImmutableFieldsUnchanged(['ownerId', 'createdAt']);
+      allow delete: if isOwner(boardId);
+    }
+  }
+}

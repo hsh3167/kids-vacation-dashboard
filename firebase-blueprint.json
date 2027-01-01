@@ -1,0 +1,70 @@
+{
+  "entities": {
+    "VacationBoard": {
+      "title": "Vacation Board",
+      "description": "Per-family real-time synced vacation study & routine dashboard state owned by a single Google account.",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "description": "Firebase Auth UID of the parent account owning this board (immutable, matches document ID).",
+          "maxLength": 128
+        },
+        "childName": {
+          "type": "string",
+          "description": "Display name of the child.",
+          "maxLength": 30
+        },
+        "vacationTitle": {
+          "type": "string",
+          "description": "Title of the vacation routine dashboard.",
+          "maxLength": 60
+        },
+        "totalStarsEarned": {
+          "type": "number",
+          "description": "Cumulative stars earned (0..10000)."
+        },
+        "availableStars": {
+          "type": "number",
+          "description": "Spendable stars balance (0..10000)."
+        },
+        "stateJson": {
+          "type": "string",
+          "description": "JSON-serialized dashboard config, daily checklists, stickers, badges, and coupons.",
+          "maxLength": 150000
+        },
+        "updatedByDevice": {
+          "type": "string",
+          "description": "Short random client session ID to avoid redundant local echo.",
+          "maxLength": 60
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when the board was created (immutable)."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp of the last sync update."
+        }
+      },
+      "required": [
+        "ownerId",
+        "childName",
+        "vacationTitle",
+        "totalStarsEarned",
+        "availableStars",
+        "stateJson",
+        "createdAt",
+        "updatedAt"
+      ]
+    }
+  },
+  "firestore": {
+    "/vacationBoards/{boardId}": {
+      "schema": "VacationBoard",
+      "description": "Private family vacation dashboard document where boardId equals the signed-in owner's Firebase Auth UID."
+    }
+  }
+}

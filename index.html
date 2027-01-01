@@ -61,6 +61,10 @@
           <span class="live-clock__time" id="clock-time">09:00</span>
           <span class="live-clock__date" id="clock-date">1월 1일 (금)</span>
         </div>
+        <button type="button" class="icon-btn icon-btn--sync" id="btn-sync-status" title="다른 기기와 실시간 동기화">
+          <span class="sync-dot" id="sync-dot"></span>
+          <span class="icon-btn__text" id="sync-btn-label">동기화</span>
+        </button>
         <button type="button" class="icon-btn icon-btn--rocket" id="btn-open-timer" title="집중 로켓 타이머">
           <span>🚀</span>
           <span class="icon-btn__text">타이머</span>
@@ -615,6 +619,31 @@
       </ol>
       <div class="guide-actions">
         <button type="button" class="cta-btn cta-btn--mint" id="btn-trigger-fs-now">⛶ 지금 바로 전체화면 보기</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- MODAL 6: REAL-TIME MULTI-DEVICE SYNC (Firebase Auth + Firestore) -->
+  <div class="modal-backdrop" id="modal-sync" hidden role="dialog" aria-modal="true" aria-labelledby="sync-modal-title">
+    <div class="modal-card modal-card--guide">
+      <div class="modal-head">
+        <h3 id="sync-modal-title">☁️ 여러 기기 실시간 동기화</h3>
+        <button type="button" class="modal-close" data-close-modal="modal-sync" aria-label="닫기">✕</button>
+      </div>
+      <div class="sync-status-card" id="sync-status-card">
+        <div class="sync-status-card__title" id="sync-modal-status-title">현재 이 기기에만 저장 중</div>
+        <p class="sync-status-card__desc" id="sync-modal-status-desc">
+          엄마·아빠 Google 계정으로 로그인하면 다른 갤럭시 탭과 부모님 폰에도 이름·시간표·별 도장이 실시간으로 똑같이 동기화됩니다.
+        </p>
+        <div class="sync-fallback-box" id="sync-fallback-box" hidden>
+          <div id="sync-fallback-msg">팝업이 차단되었거나 미리보기 창에서는 로그인이 제한될 수 있어요.</div>
+          <a href="./" target="_blank" rel="noopener noreferrer" class="sync-fallback-link" id="sync-fallback-link">새 브라우저 창에서 로그인 열기 ↗</a>
+        </div>
+      </div>
+      <div class="sync-modal-actions">
+        <button type="button" class="cta-btn cta-btn--mint" id="btn-google-signin">G Google 계정으로 실시간 연결하기</button>
+        <button type="button" class="cta-btn cta-btn--gold" id="btn-sync-now" hidden>🔄 지금 바로 클라우드에 저장</button>
+        <button type="button" class="sub-action-btn sub-action-btn--ghost" id="btn-google-signout" hidden>이 기기에서 연결 해제 (로그아웃)</button>
       </div>
     </div>
   </div>
