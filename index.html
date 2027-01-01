@@ -100,31 +100,31 @@
         <div class="today-grid">
           <!-- LEFT COLUMN: ONLY 2 Clean, Calm Cards -->
           <aside class="today-sidebar">
-            <!-- Card 1: Evolving 3D Pet Companion + Single Star Counter -->
-            <article class="card pet-card" id="pet-card">
+            <!-- Card 1: 5-Stage 3D Starlight Castle Builder -->
+            <article class="card pet-card castle-card" id="pet-card">
               <div class="pet-card__top">
-                <span class="level-chip" id="pet-level-badge">1단계 · 별빛 알</span>
+                <span class="level-chip" id="pet-level-badge">1단계 · 성터 다지기</span>
                 <span class="star-pill star-pill--gold">⭐ <strong id="stat-total-stars">0</strong> / <span id="stat-goal-stars">20</span>개</span>
               </div>
 
               <div class="pet-stage">
-                <button type="button" class="pet-avatar-btn" id="btn-tap-pet" aria-label="별빛 몽이 쓰다듬기">
-                  <img src="./assets/pet-lv1.webp" alt="별빛 몽이" class="pet-avatar-img" id="pet-image" />
-                  <span class="pet-sparkle-ring" aria-hidden="true"></span>
+                <button type="button" class="castle-diorama-btn" id="btn-tap-pet" aria-label="별빛 성 뚝딱뚝딱 응원하기">
+                  <img src="./assets/castle-lv1.webp" alt="별빛 성" class="castle-diorama-img" id="pet-image" />
                 </button>
                 <div class="pet-speech" id="pet-speech">
-                  안녕! 오늘 공부부터 같이 시작해 볼까? ✏️
+                  뚝딱뚝딱! 오늘 공부부터 시작해서 첫 돌을 올려 보자! 🧱
                 </div>
               </div>
 
               <div class="pet-info">
                 <div class="pet-info__row">
-                  <strong class="pet-name" id="pet-name">반짝 별빛 알</strong>
-                  <span class="pet-next-hint" id="pet-next-hint">진화까지 ⭐ 5개</span>
+                  <strong class="pet-name" id="pet-name">별빛 성터 공사장</strong>
+                  <span class="pet-next-hint" id="pet-next-hint">다음 단계까지 ⭐ 4개</span>
                 </div>
                 <div class="progress-track progress-track--gold">
                   <div class="progress-fill progress-fill--gold" id="pet-evo-bar" style="width: 0%"></div>
                 </div>
+                <div class="castle-steps" id="castle-steps" aria-label="성 건설 5단계"></div>
                 <div class="pet-footer-stats">
                   <span class="mini-stat">🔥 <strong id="stat-streak">0</strong>일 연속</span>
                   <span class="mini-stat">✨ 쓸 별 <strong id="stat-avail-stars">0</strong></span>
@@ -554,18 +554,37 @@
           </div>
         </div>
 
-        <!-- Admin Tab 2: Routines Editor -->
+        <!-- Admin Tab 2: Routines Editor (7 Individual Weekdays!) -->
         <div class="admin-pane" id="admin-pane-routines">
           <div class="routine-editor-bar">
-            <div class="seg-group" id="adm-daytype-seg">
-              <button type="button" class="seg-btn is-active" data-dtype="mwf">월·수·금</button>
-              <button type="button" class="seg-btn" data-dtype="tth">화·목</button>
-              <button type="button" class="seg-btn" data-dtype="weekend">주말</button>
+            <div class="seg-group weekday-seg" id="adm-weekday-seg">
+              <button type="button" class="seg-btn is-active" data-dow="1">월</button>
+              <button type="button" class="seg-btn" data-dow="2">화</button>
+              <button type="button" class="seg-btn" data-dow="3">수</button>
+              <button type="button" class="seg-btn" data-dow="4">목</button>
+              <button type="button" class="seg-btn" data-dow="5">금</button>
+              <button type="button" class="seg-btn" data-dow="6">토</button>
+              <button type="button" class="seg-btn" data-dow="0">일</button>
             </div>
             <label class="form-field form-field--inline">
               <span>달력 요약</span>
-              <input type="text" id="adm-daytype-summary" />
+              <input type="text" id="adm-weekday-summary" />
             </label>
+            <div class="copy-day-row">
+              <select id="adm-copy-target" aria-label="복사할 대상 요일">
+                <option value="1">월요일로 복사</option>
+                <option value="2">화요일로 복사</option>
+                <option value="3">수요일로 복사</option>
+                <option value="4">목요일로 복사</option>
+                <option value="5">금요일로 복사</option>
+                <option value="6">토요일로 복사</option>
+                <option value="0">일요일로 복사</option>
+                <option value="mwf">월·수·금 모두 동일하게 적용</option>
+                <option value="tth">화·목 모두 동일하게 적용</option>
+                <option value="weekdays">평일(월~금) 모두 동일하게 적용</option>
+              </select>
+              <button type="button" class="btn-mini btn-mini--ghost" id="btn-copy-weekday">📋 요일 복사</button>
+            </div>
           </div>
           <div class="admin-list" id="adm-routine-list"></div>
           <div class="add-item-box">
@@ -587,8 +606,15 @@
 
         <!-- Admin Tab 3: Shop & Bonus -->
         <div class="admin-pane" id="admin-pane-rewards">
-          <h4>✨ 반짝 보너스 미션 3개</h4>
+          <h4>✨ 반짝 보너스 미션 (모두 완료 시 ⭐ +1)</h4>
           <div class="admin-list" id="adm-bonus-list"></div>
+          <div class="add-item-box">
+            <div class="add-item-row">
+              <input type="text" id="adm-bonus-emoji" value="🌟" maxlength="4" class="input-emoji" />
+              <input type="text" id="adm-bonus-title" placeholder="새 보너스 미션 (예: 물 3컵 마시기)" class="input-grow" />
+              <button type="button" class="btn-mini btn-mini--primary" id="btn-add-bonus">추가</button>
+            </div>
+          </div>
 
           <h4 class="mt-lg">🎁 별 상점 교환권</h4>
           <div class="admin-list" id="adm-shop-list"></div>

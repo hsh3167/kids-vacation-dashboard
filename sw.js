@@ -1,4 +1,4 @@
-const CACHE_NAME = 'starlight-vacation-v4';
+const CACHE_NAME = 'starlight-vacation-v5';
 const ASSETS = [
   './',
   './index.html',
@@ -14,10 +14,11 @@ const ASSETS = [
   './js/app.js',
   './assets/icon-192.png',
   './assets/icon-512.png',
-  './assets/pet-lv1.webp',
-  './assets/pet-lv2.webp',
-  './assets/pet-lv3.webp',
-  './assets/pet-lv4.webp'
+  './assets/castle-lv1.webp',
+  './assets/castle-lv2.webp',
+  './assets/castle-lv3.webp',
+  './assets/castle-lv4.webp',
+  './assets/castle-lv5.webp'
 ];
 
 self.addEventListener('install', (event) => {

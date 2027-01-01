@@ -1,12 +1,13 @@
 import {
   STORAGE_KEY,
-  PET_STAGES,
+  CASTLE_STAGES,
   STICKER_CATALOG,
   BADGES,
   DEFAULT_CONFIG,
   WEEKDAY_KO,
+  WEEKDAY_ORDER,
   createInitialState,
-  getPetStage,
+  getCastleStage,
   formatDateKey,
   parseDateKey,
 } from './data.js';
@@ -29,20 +30,52 @@ import { WEATHER_CITIES, fetchMorningWeather } from './weather.js';
 function mergeWithDefaults(parsed) {
   const base = createInitialState();
   if (!parsed || typeof parsed !== 'object') return base;
+
+  const pCfg = parsed.config || {};
+  const weekdaySchedules = { ...base.config.weekdaySchedules };
+  const weekdayMeta = { ...base.config.weekdayMeta };
+
+  if (pCfg.weekdaySchedules) {
+    for (const k of WEEKDAY_ORDER) {
+      if (Array.isArray(pCfg.weekdaySchedules[k])) {
+        weekdaySchedules[k] = pCfg.weekdaySchedules[k];
+      }
+    }
+  } else if (pCfg.schedules) {
+    // Seamless migration from legacy 3-group schedules (mwf/tth/weekend) to 7 individual weekdays
+    const map = pCfg.dayTypeMap || { 0: 'weekend', 1: 'mwf', 2: 'tth', 3: 'mwf', 4: 'tth', 5: 'mwf', 6: 'weekend' };
+    for (const k of WEEKDAY_ORDER) {
+      const legacyType = map[Number(k)] || 'mwf';
+      if (Array.isArray(pCfg.schedules[legacyType])) {
+        weekdaySchedules[k] = pCfg.schedules[legacyType].map((it) => ({ ...it }));
+      }
+    }
+  }
+
+  if (pCfg.weekdayMeta) {
+    for (const k of WEEKDAY_ORDER) {
+      if (pCfg.weekdayMeta[k]) {
+        weekdayMeta[k] = { ...weekdayMeta[k], ...pCfg.weekdayMeta[k] };
+      }
+    }
+  } else if (pCfg.dayTypeMeta) {
+    const map = pCfg.dayTypeMap || { 0: 'weekend', 1: 'mwf', 2: 'tth', 3: 'mwf', 4: 'tth', 5: 'mwf', 6: 'weekend' };
+    for (const k of WEEKDAY_ORDER) {
+      const legacyType = map[Number(k)] || 'mwf';
+      if (pCfg.dayTypeMeta[legacyType]?.summary) {
+        weekdayMeta[k] = { ...weekdayMeta[k], summary: pCfg.dayTypeMeta[legacyType].summary };
+      }
+    }
+  }
+
   return {
     ...base,
     ...parsed,
     config: {
       ...base.config,
-      ...(parsed.config || {}),
-      dayTypeMeta: {
-        ...base.config.dayTypeMeta,
-        ...((parsed.config && parsed.config.dayTypeMeta) || {}),
-      },
-      schedules: {
-        ...base.config.schedules,
-        ...((parsed.config && parsed.config.schedules) || {}),
-      },
+      ...pCfg,
+      weekdayMeta,
+      weekdaySchedules,
     },
   };
 }
@@ -77,8 +110,8 @@ let timerRemainSec = 15 * 60;
 let timerInterval = null;
 let timerRunning = false;
 
-// Admin routine editor runtime
-let adminDayType = 'mwf';
+// Admin 7-weekday routine editor runtime ('1'=월 .. '6'=토, '0'=일)
+let adminWeekday = '1';
 
 function scheduleCloudPush() {
   if (!getSyncUser()) return;
@@ -108,21 +141,32 @@ function getDayRecord(dateKey) {
   if (!state.days[dateKey]) {
     state.days[dateKey] = {
       checkedIds: [],
+      comboCreditedIds: [],
+      clearedBlocks: [],
       bonusIds: [],
       dayStarClaimed: false,
       bonusStarClaimed: false,
     };
+  }
+  if (!Array.isArray(state.days[dateKey].comboCreditedIds)) {
+    state.days[dateKey].comboCreditedIds = [...(state.days[dateKey].checkedIds || [])];
+  }
+  if (!Array.isArray(state.days[dateKey].clearedBlocks)) {
+    state.days[dateKey].clearedBlocks = [];
   }
   return state.days[dateKey];
 }
 
 function getScheduleForDate(dateKey) {
   const dt = parseDateKey(dateKey);
-  const type = state.config.dayTypeMap[dt.getDay()] || 'mwf';
+  const dowKey = String(dt.getDay());
+  const meta = state.config.weekdayMeta[dowKey] || DEFAULT_CONFIG.weekdayMeta[dowKey];
+  const colorToCalType = { sky: 'mwf', mint: 'tth', coral: 'weekend' };
   return {
-    type,
-    meta: state.config.dayTypeMeta[type] || DEFAULT_CONFIG.dayTypeMeta.mwf,
-    items: state.config.schedules[type] || [],
+    dowKey,
+    type: colorToCalType[meta.color] || 'mwf',
+    meta,
+    items: state.config.weekdaySchedules[dowKey] || [],
   };
 }
 
@@ -246,7 +290,7 @@ function renderHeader() {
 }
 
 function renderPetCard(customSpeech = null) {
-  const stage = getPetStage(state.totalStarsEarned);
+  const stage = getCastleStage(state.totalStarsEarned);
   const cfg = state.config;
 
   $('#pet-level-badge').textContent = stage.badge;
@@ -258,18 +302,33 @@ function renderPetCard(customSpeech = null) {
   const imgEl = $('#pet-image');
   if (imgEl.getAttribute('src') !== stage.image) {
     imgEl.setAttribute('src', stage.image);
+    imgEl.setAttribute('alt', stage.name);
   }
 
-  if (stage.level < PET_STAGES.length) {
+  if (stage.level < CASTLE_STAGES.length) {
     const span = stage.nextStars - stage.minStars;
     const progress = Math.max(0, state.totalStarsEarned - stage.minStars);
     const pct = Math.min(100, Math.round((progress / span) * 100));
     const remain = Math.max(0, stage.nextStars - state.totalStarsEarned);
-    $('#pet-next-hint').textContent = `진화까지 ⭐ ${remain}개`;
+    $('#pet-next-hint').textContent = `다음 단계까지 ⭐ ${remain}개`;
     $('#pet-evo-bar').style.width = `${pct}%`;
   } else {
-    $('#pet-next-hint').textContent = '최고 단계 달성! 👑';
+    $('#pet-next-hint').textContent = '전설의 대성 완공! 👑';
     $('#pet-evo-bar').style.width = '100%';
+  }
+
+  // Render 5-stage Castle Construction Stepper
+  const stepsEl = $('#castle-steps');
+  if (stepsEl) {
+    stepsEl.innerHTML = CASTLE_STAGES.map((st) => {
+      const cls =
+        st.level < stage.level
+          ? 'is-done'
+          : st.level === stage.level
+          ? 'is-current'
+          : '';
+      return `<div class="castle-step ${cls}" title="${st.name} (⭐ ${st.minStars}개)"><span>${st.level}단계</span><span>${st.shortLabel}</span></div>`;
+    }).join('');
   }
 
   if (customSpeech) {
@@ -415,7 +474,7 @@ function renderTodayMissions() {
   const bonusDone = bonusList.filter((b) => rec.bonusIds.includes(b.id)).length;
   $('#bonus-chip').textContent = rec.bonusStarClaimed
     ? '⭐ 보너스 별 +1 완료!'
-    : `3개 다 하면 ⭐ +1 (${bonusDone}/${bonusList.length})`;
+    : `${bonusList.length}개 다 하면 ⭐ +1 (${bonusDone}/${bonusList.length})`;
 
   $('#bonus-grid').innerHTML = bonusList
     .map((b) => {
@@ -688,29 +747,42 @@ function handleToggleMission(missionId, clickEvent) {
 
   if (idx >= 0) {
     rec.checkedIds.splice(idx, 1);
+    // Reset active combo streak whenever any item is unchecked
+    comboCount = 0;
     sound.playUncheck();
   } else {
     rec.checkedIds.push(missionId);
-    if (now - lastCheckTs < 4500) comboCount++;
-    else comboCount = 1;
-    lastCheckTs = now;
-
-    sound.playCheck(comboCount);
-
     const x = clickEvent?.clientX || window.innerWidth / 2;
     const y = clickEvent?.clientY || window.innerHeight / 2;
-    const popText = comboCount >= 2 ? `🔥 ${comboCount} COMBO! 최고!` : '참 잘했어요! ✨';
-    spawnFloatPopup(popText, x, y, comboCount >= 2 ? 'gold' : 'mint');
 
-    const blockItems = items.filter((it) => it.block === item.block);
-    if (blockItems.every((it) => rec.checkedIds.includes(it.id))) {
-      sound.playBlockClear();
-      confetti.burst(55, x, y);
-      const names = { morning: '오전 공부', afternoon: '오후 할 일', evening: '저녁 루틴' };
-      renderPetCard(`우와!! ${names[item.block]}를 다 끝냈어!! 정말 최고야! 🎉`);
-      showToast(`🎉 ${names[item.block]} 모두 완료!`);
+    // Only credit COMBO & celebration the FIRST time this mission is checked today!
+    const isFreshToday = !rec.comboCreditedIds.includes(missionId);
+    if (isFreshToday) {
+      rec.comboCreditedIds.push(missionId);
+      if (now - lastCheckTs < 4500 && comboCount > 0) comboCount++;
+      else comboCount = 1;
+      lastCheckTs = now;
+
+      sound.playCheck(comboCount);
+      const popText = comboCount >= 2 ? `🔥 ${comboCount} COMBO! 최고!` : '🧱 벽돌 하나 뚝딱!';
+      spawnFloatPopup(popText, x, y, comboCount >= 2 ? 'gold' : 'mint');
+
+      const blockItems = items.filter((it) => it.block === item.block);
+      if (blockItems.every((it) => rec.checkedIds.includes(it.id)) && !rec.clearedBlocks.includes(item.block)) {
+        rec.clearedBlocks.push(item.block);
+        sound.playBlockClear();
+        confetti.burst(55, x, y);
+        const names = { morning: '오전 공부', afternoon: '오후 할 일', evening: '저녁 루틴' };
+        renderPetCard(`우와!! ${names[item.block]}를 다 끝냈어!! 성이 더 튼튼해졌어! 🏰🎉`);
+        showToast(`🎉 ${names[item.block]} 모두 완료!`);
+      } else {
+        renderPetCard(`"${item.title}" 완료! 멋진 성이 되어가고 있어요! 🧱`);
+      }
     } else {
-      renderPetCard(`"${item.title}" 완료! 아주 멋져! 🌟`);
+      // Re-checking a previously unchecked item: gentle pop only, zero combo abuse
+      comboCount = 0;
+      sound.playPop();
+      spawnFloatPopup('다시 완료 ✓', x, y, 'mint');
     }
   }
 
@@ -731,15 +803,16 @@ function handleToggleBonus(bonusId, clickEvent) {
     const y = clickEvent?.clientY || window.innerHeight / 2;
     spawnFloatPopup('반짝! ✨', x, y, 'gold');
 
-    const allDone = state.config.bonusMissions.every((b) => rec.bonusIds.includes(b.id));
+    const bonusList = state.config.bonusMissions;
+    const allDone = bonusList.length > 0 && bonusList.every((b) => rec.bonusIds.includes(b.id));
     if (allDone && !rec.bonusStarClaimed) {
       rec.bonusStarClaimed = true;
-      const prevStage = getPetStage(state.totalStarsEarned);
+      const prevStage = getCastleStage(state.totalStarsEarned);
       state.totalStarsEarned += 1;
       state.availableStars += 1;
       state.bonusStarsEarned += 1;
       state.gachaPulls = (state.gachaPulls || 0) + 1;
-      const newStage = getPetStage(state.totalStarsEarned);
+      const newStage = getCastleStage(state.totalStarsEarned);
       checkAndUnlockBadges();
 
       sound.playFanfare();
@@ -752,7 +825,7 @@ function handleToggleBonus(bonusId, clickEvent) {
         showCelebration({
           visualHtml: '✨',
           title: '보너스 미션 성공!',
-          body: '반짝 보너스 미션 3개를 모두 완료했어요!',
+          body: `반짝 보너스 미션 ${bonusList.length}개를 모두 완료했어요!`,
           rewardText: '⭐ 보너스 별 +1개 · 🎰 스티커 뽑기 +1회!',
           shower: true,
         });
@@ -780,12 +853,12 @@ function handleClaimDailyStar() {
   }
 
   const grantStar = () => {
-    const prevStage = getPetStage(state.totalStarsEarned);
+    const prevStage = getCastleStage(state.totalStarsEarned);
     rec.dayStarClaimed = true;
     state.totalStarsEarned += 1;
     state.availableStars += 1;
     state.gachaPulls = (state.gachaPulls || 0) + 1;
-    const newStage = getPetStage(state.totalStarsEarned);
+    const newStage = getCastleStage(state.totalStarsEarned);
     checkAndUnlockBadges();
 
     sound.playFanfare();
@@ -796,9 +869,9 @@ function handleClaimDailyStar() {
       triggerEvolutionModal(newStage);
     } else {
       showCelebration({
-        visualHtml: '🌟',
+        visualHtml: '🏰',
         title: '오늘의 별 도장 성공!',
-        body: `${state.config.childName}가 오늘 학습 루틴을 멋지게 지켰어요!`,
+        body: `${state.config.childName}의 별빛 성이 오늘도 한 칸 더 튼튼해졌어요!`,
         rewardText: '⭐ 오늘의 별 +1개 · 🎰 스티커 뽑기 +1회!',
         shower: true,
       });
@@ -858,10 +931,10 @@ function handlePullGacha() {
 }
 
 function triggerEvolutionModal(newStage) {
-  renderPetCard(`짜잔! 내가 "${newStage.name}"(으)로 자랐어!! 고마워!! ✨`);
+  renderPetCard(`짜잔!! "${newStage.name}"(이)가 완성되었어요!! 🏰✨`);
   showCelebration({
     visualHtml: `<img src="${newStage.image}" alt="${escapeHtml(newStage.name)}" />`,
-    title: `🎉 몽이 진화! ${newStage.name}`,
+    title: `🏰 성 업그레이드! ${newStage.name}`,
     body: newStage.desc,
     rewardText: `${newStage.badge} 달성!`,
     shower: true,
@@ -875,12 +948,12 @@ function handleTapPet() {
   btn.classList.add('is-bouncing');
 
   sound.playPetTap();
-  const stage = getPetStage(state.totalStarsEarned);
+  const stage = getCastleStage(state.totalStarsEarned);
   const line = stage.lines[Math.floor(Math.random() * stage.lines.length)];
   renderPetCard(line);
 
   const rect = btn.getBoundingClientRect();
-  spawnFloatPopup('💛 반짝!', rect.left + rect.width / 2, rect.top + 20, 'gold');
+  spawnFloatPopup('🔨 뚝딱뚝딱!', rect.left + rect.width / 2, rect.top + 20, 'gold');
 }
 
 function handleBuyShopItem(itemId) {
@@ -1071,12 +1144,14 @@ function openAdminPanel() {
 }
 
 function renderAdminRoutines() {
-  $$('#adm-daytype-seg .seg-btn').forEach((b) => {
-    b.classList.toggle('is-active', b.dataset.dtype === adminDayType);
+  $$('#adm-weekday-seg .seg-btn').forEach((b) => {
+    b.classList.toggle('is-active', b.dataset.dow === adminWeekday);
   });
-  $('#adm-daytype-summary').value = state.config.dayTypeMeta[adminDayType]?.summary || '';
+  const meta = state.config.weekdayMeta[adminWeekday] || DEFAULT_CONFIG.weekdayMeta[adminWeekday];
+  const summaryEl = $('#adm-weekday-summary');
+  if (summaryEl) summaryEl.value = meta?.summary || '';
 
-  const list = state.config.schedules[adminDayType] || [];
+  const list = state.config.weekdaySchedules[adminWeekday] || [];
   const blockBadge = { morning: '☀️오전', afternoon: '🌤️오후', evening: '🌙저녁' };
   $('#adm-routine-list').innerHTML = list
     .map(
@@ -1099,6 +1174,7 @@ function renderAdminRewards() {
       <div class="admin-row">
         <input type="text" value="${escapeHtml(b.emoji)}" class="input-emoji" data-bonus-edit-emoji="${idx}" />
         <input type="text" value="${escapeHtml(b.title)}" class="input-grow" data-bonus-edit-title="${idx}" />
+        <button type="button" class="btn-mini btn-mini--danger" data-del-bonus="${idx}">삭제</button>
       </div>
     `
     )
@@ -1454,23 +1530,57 @@ function bindEvents() {
     showToast('✅ 설정이 저장되었어요!');
   });
 
-  $('#adm-daytype-seg').addEventListener('click', (e) => {
-    const btn = e.target.closest('[data-dtype]');
+  $('#adm-weekday-seg').addEventListener('click', (e) => {
+    const btn = e.target.closest('[data-dow]');
     if (!btn) return;
-    adminDayType = btn.dataset.dtype;
+    adminWeekday = btn.dataset.dow;
     renderAdminRoutines();
   });
 
-  $('#adm-daytype-summary').addEventListener('change', (e) => {
-    state.config.dayTypeMeta[adminDayType].summary = e.target.value.trim();
+  $('#adm-weekday-summary').addEventListener('change', (e) => {
+    if (!state.config.weekdayMeta[adminWeekday]) {
+      state.config.weekdayMeta[adminWeekday] = { ...DEFAULT_CONFIG.weekdayMeta[adminWeekday] };
+    }
+    state.config.weekdayMeta[adminWeekday].summary = e.target.value.trim();
     saveState();
     renderAll();
+  });
+
+  $('#btn-copy-weekday').addEventListener('click', () => {
+    const targetVal = $('#adm-copy-target').value;
+    const targets =
+      targetVal === 'mwf'
+        ? ['1', '3', '5']
+        : targetVal === 'tth'
+        ? ['2', '4']
+        : targetVal === 'weekdays'
+        ? ['1', '2', '3', '4', '5']
+        : [targetVal];
+
+    const srcList = state.config.weekdaySchedules[adminWeekday] || [];
+    const srcSummary = state.config.weekdayMeta[adminWeekday]?.summary || '';
+
+    targets.forEach((tDow) => {
+      if (tDow === adminWeekday) return;
+      state.config.weekdaySchedules[tDow] = srcList.map((it, i) => ({
+        ...it,
+        id: `d${tDow}_${Date.now()}_${i}`,
+      }));
+      if (state.config.weekdayMeta[tDow]) {
+        state.config.weekdayMeta[tDow].summary = srcSummary;
+      }
+    });
+
+    saveState();
+    renderAll();
+    sound.playBlockClear();
+    showToast('📋 선택한 요일에 할 일을 복사했어요!');
   });
 
   $('#adm-routine-list').addEventListener('click', (e) => {
     const delBtn = e.target.closest('[data-del-routine]');
     if (!delBtn) return;
-    state.config.schedules[adminDayType].splice(Number(delBtn.dataset.delRoutine), 1);
+    state.config.weekdaySchedules[adminWeekday].splice(Number(delBtn.dataset.delRoutine), 1);
     saveState();
     renderAdminRoutines();
     renderAll();
@@ -1479,8 +1589,11 @@ function bindEvents() {
   $('#btn-add-routine').addEventListener('click', () => {
     const title = $('#adm-new-title').value.trim();
     if (!title) return;
-    state.config.schedules[adminDayType].push({
-      id: `custom_${Date.now()}`,
+    if (!Array.isArray(state.config.weekdaySchedules[adminWeekday])) {
+      state.config.weekdaySchedules[adminWeekday] = [];
+    }
+    state.config.weekdaySchedules[adminWeekday].push({
+      id: `d${adminWeekday}_${Date.now()}`,
       block: $('#adm-new-block').value,
       emoji: $('#adm-new-emoji').value.trim() || '✏️',
       time: $('#adm-new-time').value.trim() || '자유 시간',
@@ -1493,7 +1606,7 @@ function bindEvents() {
     saveState();
     renderAdminRoutines();
     renderAll();
-    showToast('➕ 새 할 일이 추가되었어요!');
+    showToast(`➕ ${WEEKDAY_KO[Number(adminWeekday)]}요일 할 일이 추가되었어요!`);
   });
 
   $('#adm-bonus-list').addEventListener('change', (e) => {
@@ -1503,6 +1616,40 @@ function bindEvents() {
     if (tIdx !== undefined) state.config.bonusMissions[Number(tIdx)].title = e.target.value.trim();
     saveState();
     renderTodayMissions();
+  });
+
+  $('#adm-bonus-list').addEventListener('click', (e) => {
+    const delBtn = e.target.closest('[data-del-bonus]');
+    if (!delBtn) return;
+    if (state.config.bonusMissions.length <= 1) {
+      showToast('반짝 보너스 미션은 최소 1개 이상 있어야 해요!');
+      return;
+    }
+    state.config.bonusMissions.splice(Number(delBtn.dataset.delBonus), 1);
+    saveState();
+    renderAdminRewards();
+    renderTodayMissions();
+    showToast('보너스 미션을 삭제했어요.');
+  });
+
+  $('#btn-add-bonus').addEventListener('click', () => {
+    const title = $('#adm-bonus-title').value.trim();
+    if (!title) return;
+    if (state.config.bonusMissions.length >= 6) {
+      showToast('보너스 미션은 최대 6개까지 추가할 수 있어요!');
+      return;
+    }
+    state.config.bonusMissions.push({
+      id: `b_${Date.now()}`,
+      emoji: $('#adm-bonus-emoji').value.trim() || '🌟',
+      title,
+    });
+    $('#adm-bonus-title').value = '';
+    saveState();
+    renderAdminRewards();
+    renderTodayMissions();
+    sound.playPop();
+    showToast('✨ 새 반짝 보너스 미션이 추가되었어요!');
   });
 
   $('#adm-shop-list').addEventListener('click', (e) => {
@@ -1533,11 +1680,11 @@ function bindEvents() {
   });
 
   $('#btn-gift-star').addEventListener('click', () => {
-    const prev = getPetStage(state.totalStarsEarned);
+    const prev = getCastleStage(state.totalStarsEarned);
     state.totalStarsEarned += 1;
     state.availableStars += 1;
     checkAndUnlockBadges();
-    const next = getPetStage(state.totalStarsEarned);
+    const next = getCastleStage(state.totalStarsEarned);
     saveState();
     renderAll();
     sound.playBlockClear();
