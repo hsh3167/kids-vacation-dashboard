@@ -327,7 +327,7 @@ function renderPetCard(customSpeech = null) {
     $('#pet-evo-bar').style.width = '100%';
   }
 
-  // Render 5-stage Castle Construction Stepper
+  // Render 5-stage Castle Construction Stepper (clickable to open zoomed preview)
   const stepsEl = $('#castle-steps');
   if (stepsEl) {
     stepsEl.innerHTML = CASTLE_STAGES.map((st) => {
@@ -337,7 +337,7 @@ function renderPetCard(customSpeech = null) {
           : st.level === stage.level
           ? 'is-current'
           : '';
-      return `<div class="castle-step ${cls}" title="${st.name} (⭐ ${st.minStars}개)"><span>${st.level}단계</span><span>${st.shortLabel}</span></div>`;
+      return `<button type="button" class="castle-step ${cls}" data-castle-stage="${st.level}" title="${st.name} (⭐ ${st.minStars}개) 크게 보기"><span>${st.level}단계</span><span>${st.shortLabel}</span></button>`;
     }).join('');
   }
 
@@ -980,6 +980,153 @@ function handleTapPet() {
   spawnFloatPopup('🔨 뚝딱뚝딱!', rect.left + rect.width / 2, rect.top + 20, 'gold');
 }
 
+// ============================================================================
+// 3D Castle Interactive Zoom & 5-Stage Showcase Viewer
+// ============================================================================
+
+let castleZoomStageLevel = 1;
+let castleZoomScale = 1;
+let castleZoomPanX = 0;
+let castleZoomPanY = 0;
+let castleZoomDragging = false;
+let castleZoomDragStartX = 0;
+let castleZoomDragStartY = 0;
+let castleZoomOriginPanX = 0;
+let castleZoomOriginPanY = 0;
+let castleZoomLastTapAt = 0;
+
+function clampCastleZoomPan() {
+  const vp = $('#castle-zoom-viewport');
+  if (!vp || castleZoomScale <= 1.01) {
+    castleZoomPanX = 0;
+    castleZoomPanY = 0;
+    return;
+  }
+  const maxX = ((castleZoomScale - 1) * vp.clientWidth) * 0.48;
+  const maxY = ((castleZoomScale - 1) * vp.clientHeight) * 0.48;
+  castleZoomPanX = Math.max(-maxX, Math.min(maxX, castleZoomPanX));
+  castleZoomPanY = Math.max(-maxY, Math.min(maxY, castleZoomPanY));
+}
+
+function applyCastleZoomTransform() {
+  clampCastleZoomPan();
+  const img = $('#castle-zoom-img');
+  const vp = $('#castle-zoom-viewport');
+  const label = $('#castle-zoom-level');
+  const panHint = $('#castle-zoom-pan-hint');
+  if (img) {
+    img.style.transform = `translate3d(${castleZoomPanX.toFixed(1)}px, ${castleZoomPanY.toFixed(1)}px, 0) scale(${castleZoomScale.toFixed(2)})`;
+  }
+  if (vp) {
+    vp.classList.toggle('is-zoomed', castleZoomScale > 1.02);
+  }
+  if (label) {
+    label.textContent = `${Math.round(castleZoomScale * 100)}%`;
+  }
+  if (panHint) {
+    panHint.hidden = castleZoomScale <= 1.05;
+  }
+}
+
+function setCastleZoomScale(nextScale) {
+  castleZoomScale = Math.max(1, Math.min(2.5, Math.round(nextScale * 100) / 100));
+  applyCastleZoomTransform();
+}
+
+function resetCastleZoom() {
+  castleZoomScale = 1;
+  castleZoomPanX = 0;
+  castleZoomPanY = 0;
+  applyCastleZoomTransform();
+}
+
+function renderCastleZoom() {
+  const currentStage = getCastleStage(state.totalStarsEarned);
+  const viewStage =
+    CASTLE_STAGES.find((s) => s.level === castleZoomStageLevel) || currentStage;
+  const isUnlocked = state.totalStarsEarned >= viewStage.minStars;
+  const remain = Math.max(0, viewStage.minStars - state.totalStarsEarned);
+
+  const img = $('#castle-zoom-img');
+  if (img) {
+    img.setAttribute('src', viewStage.image);
+    img.setAttribute('alt', `${viewStage.name} 확대 이미지`);
+  }
+
+  const vp = $('#castle-zoom-viewport');
+  if (vp) vp.classList.toggle('is-locked', !isUnlocked);
+
+  const lockBadge = $('#castle-zoom-lock-badge');
+  if (lockBadge) {
+    lockBadge.hidden = isUnlocked;
+    if (!isUnlocked) {
+      lockBadge.textContent = `🔒 별 ${viewStage.minStars}개에 완공! (${remain}개 남음 · 미리보기)`;
+    }
+  }
+
+  $('#castle-zoom-badge').textContent = viewStage.badge;
+  $('#castle-zoom-name').textContent = viewStage.name;
+  $('#castle-zoom-desc').textContent = viewStage.desc;
+
+  const statusEl = $('#castle-zoom-status');
+  if (statusEl) {
+    statusEl.classList.toggle('is-locked', !isUnlocked);
+    if (isUnlocked && viewStage.level === currentStage.level) {
+      statusEl.textContent = '✨ 지금 지어지고 있는 나의 성!';
+    } else if (isUnlocked) {
+      statusEl.textContent = '✅ 건설 완료된 단계!';
+    } else {
+      statusEl.textContent = `⭐ ${remain}개 더 모으면 완공돼요!`;
+    }
+  }
+
+  const goalStars = Math.max(1, state.config.goalStars || 20);
+  const pct = Math.min(100, Math.round((state.totalStarsEarned / goalStars) * 100));
+  $('#castle-zoom-progress-fill').style.width = `${pct}%`;
+  $('#castle-zoom-progress-text').textContent = `현재 모은 별 ⭐ ${state.totalStarsEarned}개 / 목표 ${goalStars}개`;
+
+  const stagesEl = $('#castle-zoom-stages');
+  if (stagesEl) {
+    stagesEl.innerHTML = CASTLE_STAGES.map((st) => {
+      const unlocked = state.totalStarsEarned >= st.minStars;
+      const selected = st.level === viewStage.level;
+      return `
+        <button type="button" class="castle-stage-thumb ${selected ? 'is-selected' : ''} ${unlocked ? '' : 'is-locked'}" data-zoom-stage="${st.level}" aria-label="${st.level}단계 ${escapeHtml(st.shortLabel)} 보기">
+          <img src="${st.image}" alt="${escapeHtml(st.shortLabel)}" />
+          <span>${unlocked ? '' : '🔒 '}${st.level}단계</span>
+        </button>
+      `;
+    }).join('');
+  }
+
+  applyCastleZoomTransform();
+}
+
+function openCastleZoom(stageLevel = null) {
+  const current = getCastleStage(state.totalStarsEarned);
+  castleZoomStageLevel = stageLevel || current.level;
+  resetCastleZoom();
+  renderCastleZoom();
+  sound.playPop();
+  openModal('modal-castle-zoom');
+}
+
+function triggerCastleZoomTap() {
+  const vp = $('#castle-zoom-viewport');
+  if (!vp) return;
+  sound.playPetTap();
+  vp.classList.remove('is-bouncing');
+  void vp.offsetWidth;
+  vp.classList.add('is-bouncing');
+  setTimeout(() => vp.classList.remove('is-bouncing'), 420);
+  const rect = vp.getBoundingClientRect();
+  const cx = rect.left + rect.width / 2;
+  const cy = rect.top + rect.height / 2;
+  confetti.burst(28, cx, cy);
+  spawnRippleRing(cx, cy, 'gold');
+  spawnFloatPopup('🔨 뚝딱뚝딱!', cx, rect.top + 48, 'gold');
+}
+
 function handleBuyShopItem(itemId) {
   const item = state.config.shopItems.find((s) => s.id === itemId);
   if (!item) return;
@@ -1392,6 +1539,79 @@ function bindEvents() {
   });
 
   $('#btn-tap-pet').addEventListener('click', handleTapPet);
+  $('#btn-tap-pet').addEventListener('dblclick', () => openCastleZoom());
+  $('#btn-open-castle-zoom')?.addEventListener('click', () => openCastleZoom());
+  $('#castle-steps')?.addEventListener('click', (e) => {
+    const stepBtn = e.target.closest('[data-castle-stage]');
+    if (!stepBtn) return;
+    openCastleZoom(Number(stepBtn.dataset.castleStage));
+  });
+
+  $('#btn-castle-zoom-in')?.addEventListener('click', () => {
+    sound.playPop();
+    setCastleZoomScale(castleZoomScale + 0.3);
+  });
+  $('#btn-castle-zoom-out')?.addEventListener('click', () => {
+    sound.playPop();
+    setCastleZoomScale(castleZoomScale - 0.3);
+  });
+  $('#btn-castle-zoom-reset')?.addEventListener('click', () => {
+    sound.playPop();
+    resetCastleZoom();
+  });
+  $('#btn-castle-zoom-tap')?.addEventListener('click', triggerCastleZoomTap);
+  $('#castle-zoom-stages')?.addEventListener('click', (e) => {
+    const thumb = e.target.closest('[data-zoom-stage]');
+    if (!thumb) return;
+    castleZoomStageLevel = Number(thumb.dataset.zoomStage);
+    sound.playPop();
+    resetCastleZoom();
+    renderCastleZoom();
+  });
+
+  const zoomVp = $('#castle-zoom-viewport');
+  if (zoomVp) {
+    zoomVp.addEventListener(
+      'wheel',
+      (e) => {
+        e.preventDefault();
+        const delta = e.deltaY < 0 ? 0.2 : -0.2;
+        setCastleZoomScale(castleZoomScale + delta);
+      },
+      { passive: false }
+    );
+    zoomVp.addEventListener('pointerdown', (e) => {
+      const now = Date.now();
+      if (now - castleZoomLastTapAt < 320) {
+        castleZoomLastTapAt = 0;
+        sound.playPop();
+        setCastleZoomScale(castleZoomScale > 1.15 ? 1 : 1.8);
+        return;
+      }
+      castleZoomLastTapAt = now;
+      if (castleZoomScale <= 1.02) return;
+      castleZoomDragging = true;
+      castleZoomDragStartX = e.clientX;
+      castleZoomDragStartY = e.clientY;
+      castleZoomOriginPanX = castleZoomPanX;
+      castleZoomOriginPanY = castleZoomPanY;
+      zoomVp.classList.add('is-dragging');
+      zoomVp.setPointerCapture?.(e.pointerId);
+    });
+    zoomVp.addEventListener('pointermove', (e) => {
+      if (!castleZoomDragging) return;
+      castleZoomPanX = castleZoomOriginPanX + (e.clientX - castleZoomDragStartX);
+      castleZoomPanY = castleZoomOriginPanY + (e.clientY - castleZoomDragStartY);
+      applyCastleZoomTransform();
+    });
+    const endZoomDrag = () => {
+      if (!castleZoomDragging) return;
+      castleZoomDragging = false;
+      zoomVp.classList.remove('is-dragging');
+    };
+    zoomVp.addEventListener('pointerup', endZoomDrag);
+    zoomVp.addEventListener('pointercancel', endZoomDrag);
+  }
   $('#btn-quick-gacha')?.addEventListener('click', () => switchTab('stickers'));
   $('#btn-pull-gacha')?.addEventListener('click', handlePullGacha);
 

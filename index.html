@@ -108,15 +108,20 @@
               </div>
 
               <div class="pet-stage">
-                <button type="button" class="castle-diorama-btn" id="btn-tap-pet" aria-label="별빛 성 뚝딱뚝딱 응원하기">
-                  <img src="./assets/castle-lv1.webp" alt="별빛 성" class="castle-diorama-img" id="pet-image" />
-                  <div class="castle-motes" aria-hidden="true">
-                    <span class="castle-mote">✨</span>
-                    <span class="castle-mote">⭐</span>
-                    <span class="castle-mote">✨</span>
-                    <span class="castle-mote">🌟</span>
-                  </div>
-                </button>
+                <div class="castle-stage-wrap">
+                  <button type="button" class="castle-diorama-btn" id="btn-tap-pet" aria-label="별빛 성 뚝딱뚝딱 응원하기">
+                    <img src="./assets/castle-lv1.webp" alt="별빛 성" class="castle-diorama-img" id="pet-image" />
+                    <div class="castle-motes" aria-hidden="true">
+                      <span class="castle-mote">✨</span>
+                      <span class="castle-mote">⭐</span>
+                      <span class="castle-mote">✨</span>
+                      <span class="castle-mote">🌟</span>
+                    </div>
+                  </button>
+                  <button type="button" class="castle-zoom-pill" id="btn-open-castle-zoom" aria-label="별빛 성 크게 확대해서 보기">
+                    🔍 크게 보기
+                  </button>
+                </div>
                 <div class="pet-speech" id="pet-speech">
                   뚝딱뚝딱! 오늘 공부부터 시작해서 첫 돌을 올려 보자! 🧱
                 </div>
@@ -733,6 +738,58 @@
       <div class="quiz-feedback" id="quiz-feedback" hidden></div>
       <div class="quiz-next-wrap" id="quiz-next-wrap" hidden>
         <button type="button" class="cta-btn cta-btn--gold" id="btn-quiz-next">다음 보스 만나기 ▶</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- MODAL 8: 3D CASTLE ZOOM & 5-STAGE SHOWCASE -->
+  <div class="modal-backdrop" id="modal-castle-zoom" hidden role="dialog" aria-modal="true" aria-labelledby="castle-zoom-modal-title">
+    <div class="modal-card modal-card--castle-zoom">
+      <div class="modal-head">
+        <h3 id="castle-zoom-modal-title">🏰 별빛 성 크게 보기</h3>
+        <button type="button" class="modal-close" data-close-modal="modal-castle-zoom" aria-label="닫기">✕</button>
+      </div>
+      <div class="castle-zoom-layout">
+        <div class="castle-zoom-stage-col">
+          <div class="castle-zoom-viewport" id="castle-zoom-viewport" aria-label="별빛 성 확대 화면">
+            <img src="./assets/castle-lv1.webp" alt="별빛 성 확대 이미지" class="castle-zoom-img" id="castle-zoom-img" draggable="false" />
+            <div class="castle-motes" aria-hidden="true">
+              <span class="castle-mote">✨</span>
+              <span class="castle-mote">⭐</span>
+              <span class="castle-mote">✨</span>
+              <span class="castle-mote">🌟</span>
+            </div>
+            <div class="castle-zoom-lock-badge" id="castle-zoom-lock-badge" hidden>🔒 별 4개 모으면 완공! · 미리보기</div>
+            <div class="castle-zoom-pan-hint" id="castle-zoom-pan-hint" hidden>🖐️ 드래그해서 구석구석 살펴보세요</div>
+          </div>
+          <div class="castle-zoom-controls">
+            <button type="button" class="zoom-ctrl-btn" id="btn-castle-zoom-out" aria-label="축소">➖ 축소</button>
+            <span class="castle-zoom-level" id="castle-zoom-level">100%</span>
+            <button type="button" class="zoom-ctrl-btn" id="btn-castle-zoom-in" aria-label="확대">➕ 확대</button>
+            <button type="button" class="zoom-ctrl-btn" id="btn-castle-zoom-reset" aria-label="원래 크기">↺ 100%</button>
+            <button type="button" class="zoom-ctrl-btn zoom-ctrl-btn--gold" id="btn-castle-zoom-tap">🔨 뚝딱!</button>
+          </div>
+        </div>
+
+        <div class="castle-zoom-info-col">
+          <div class="castle-zoom-meta-card">
+            <span class="level-chip" id="castle-zoom-badge">1단계 · 성터 다지기</span>
+            <h4 class="castle-zoom-title" id="castle-zoom-name">별빛 성터 공사장</h4>
+            <p class="castle-zoom-desc" id="castle-zoom-desc">첫 주춧돌을 놓았어요!</p>
+            <div class="castle-zoom-status" id="castle-zoom-status">✅ 건설 완료!</div>
+            <div class="progress-track progress-track--gold">
+              <div class="progress-fill progress-fill--gold" id="castle-zoom-progress-fill" style="width: 0%"></div>
+            </div>
+            <small id="castle-zoom-progress-text">모은 별 ⭐ 0개</small>
+          </div>
+
+          <div class="castle-zoom-gallery-label">🏗️ 5단계 성 설계도 구경하기 (눌러서 전환)</div>
+          <div class="castle-zoom-stages" id="castle-zoom-stages"></div>
+
+          <p class="castle-zoom-tip">
+            💡 <strong>➕ 확대</strong>를 누르거나 성을 두 번 탭하면 최대 250%까지 커져요! 확대된 상태에서 손가락으로 끌면 탑과 다리를 가까이서 볼 수 있어요.
+          </p>
+        </div>
       </div>
     </div>
   </div>

@@ -3563,11 +3563,363 @@ img {
   .cta-btn--gold::after,
   .quiz-go-btn::after,
   .celebrate-visual::before,
-  .castle-diorama-img {
+  .castle-diorama-img,
+  .castle-zoom-viewport::before {
     animation: none;
   }
 }
 
+/* ==========================================================================
+   3D Castle Larger Sidebar Diorama & Interactive Zoom Showcase Modal
+   ========================================================================== */
 
+.castle-stage-wrap {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 100%;
+  max-width: 268px;
+}
 
+.castle-stage-wrap .castle-diorama-btn {
+  width: 100%;
+  height: 236px;
+}
 
+.castle-zoom-pill {
+  position: absolute;
+  right: 10px;
+  bottom: 10px;
+  z-index: 4;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 6px 12px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.94);
+  border: 1.5px solid rgba(245, 158, 11, 0.55);
+  color: var(--ink-900);
+  font-size: 0.78rem;
+  font-weight: 900;
+  box-shadow: 0 4px 14px rgba(15, 23, 42, 0.16);
+  backdrop-filter: blur(6px);
+  cursor: pointer;
+  transition: transform 0.16s cubic-bezier(0.34, 1.56, 0.64, 1), background 0.16s ease, box-shadow 0.16s ease;
+}
+
+.castle-zoom-pill:hover {
+  transform: translateY(-2px) scale(1.04);
+  background: #fef9c3;
+  box-shadow: 0 6px 18px rgba(245, 158, 11, 0.3);
+}
+
+.castle-zoom-pill:active {
+  transform: scale(0.96);
+}
+
+.castle-step {
+  cursor: pointer;
+  transition: transform 0.14s ease, box-shadow 0.14s ease;
+}
+
+.castle-step:hover {
+  transform: translateY(-2px);
+  box-shadow: 0 4px 10px rgba(245, 158, 11, 0.18);
+}
+
+/* Modal Card: Castle Zoom Showcase */
+.modal-card--castle-zoom {
+  max-width: min(880px, 95vw);
+  width: 100%;
+  padding: 20px 22px 22px;
+  background: linear-gradient(180deg, #fffdf7 0%, #fff8ea 100%);
+  border: 2px solid rgba(251, 191, 36, 0.45);
+}
+
+.castle-zoom-layout {
+  display: grid;
+  grid-template-columns: minmax(0, 1.2fr) minmax(260px, 0.95fr);
+  gap: 20px;
+  align-items: start;
+}
+
+.castle-zoom-stage-col {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.castle-zoom-viewport {
+  position: relative;
+  width: 100%;
+  aspect-ratio: 1 / 1;
+  max-height: 58vh;
+  border-radius: 26px;
+  background: radial-gradient(circle at 50% 44%, #fffef8 0%, #fef3c7 68%, #fde68a 100%);
+  border: 2.5px solid rgba(245, 158, 11, 0.35);
+  box-shadow: inset 0 0 36px rgba(245, 158, 11, 0.16), 0 14px 32px rgba(180, 83, 9, 0.14);
+  overflow: hidden;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  touch-action: none;
+  user-select: none;
+  cursor: zoom-in;
+}
+
+.castle-zoom-viewport.is-zoomed {
+  cursor: grab;
+}
+
+.castle-zoom-viewport.is-dragging {
+  cursor: grabbing;
+}
+
+.castle-zoom-viewport::before {
+  content: '';
+  position: absolute;
+  width: 125%;
+  height: 125%;
+  background: repeating-conic-gradient(
+    from 0deg,
+    rgba(255, 255, 255, 0.35) 0deg 12deg,
+    transparent 12deg 28deg
+  );
+  animation: sunburstSpin 28s linear infinite;
+  pointer-events: none;
+}
+
+.castle-zoom-img {
+  position: relative;
+  z-index: 1;
+  width: 96%;
+  height: 96%;
+  object-fit: contain;
+  border-radius: 20px;
+  transform-origin: center center;
+  transition: transform 0.22s cubic-bezier(0.22, 1, 0.36, 1), filter 0.25s ease;
+  will-change: transform;
+  pointer-events: none;
+}
+
+.castle-zoom-viewport.is-dragging .castle-zoom-img {
+  transition: none;
+}
+
+.castle-zoom-viewport.is-locked .castle-zoom-img {
+  filter: saturate(0.55) brightness(0.92);
+}
+
+.castle-zoom-viewport.is-bouncing .castle-zoom-img {
+  filter: drop-shadow(0 0 24px rgba(251, 191, 36, 0.7));
+}
+
+.castle-zoom-lock-badge {
+  position: absolute;
+  top: 12px;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 3;
+  padding: 6px 14px;
+  border-radius: 999px;
+  background: rgba(15, 23, 42, 0.82);
+  color: #fef08a;
+  font-size: 0.8rem;
+  font-weight: 800;
+  white-space: nowrap;
+  box-shadow: 0 6px 16px rgba(15, 23, 42, 0.24);
+  backdrop-filter: blur(6px);
+}
+
+.castle-zoom-pan-hint {
+  position: absolute;
+  bottom: 10px;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 3;
+  padding: 4px 12px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.88);
+  color: var(--ink-700);
+  font-size: 0.74rem;
+  font-weight: 800;
+  pointer-events: none;
+  box-shadow: 0 3px 10px rgba(15, 23, 42, 0.12);
+}
+
+.castle-zoom-controls {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.zoom-ctrl-btn {
+  padding: 8px 14px;
+  border-radius: 14px;
+  background: var(--surface);
+  border: 1.5px solid var(--border-strong);
+  color: var(--ink-900);
+  font-size: 0.84rem;
+  font-weight: 800;
+  cursor: pointer;
+  transition: transform 0.14s ease, background 0.14s ease, border-color 0.14s ease;
+}
+
+.zoom-ctrl-btn:hover {
+  background: var(--gold-50);
+  border-color: var(--gold-500);
+  transform: translateY(-1px);
+}
+
+.zoom-ctrl-btn:active {
+  transform: scale(0.95);
+}
+
+.zoom-ctrl-btn--gold {
+  background: linear-gradient(135deg, #fde047 0%, #f59e0b 100%);
+  border-color: #d97706;
+  color: #451a03;
+}
+
+.castle-zoom-level {
+  min-width: 56px;
+  text-align: center;
+  font-size: 0.88rem;
+  font-weight: 900;
+  color: var(--gold-700);
+  background: var(--gold-50);
+  border: 1.5px solid var(--gold-300);
+  padding: 7px 10px;
+  border-radius: 12px;
+}
+
+.castle-zoom-info-col {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.castle-zoom-meta-card {
+  background: var(--surface);
+  border: 1.5px solid var(--border-soft);
+  border-radius: 20px;
+  padding: 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  box-shadow: 0 6px 18px rgba(15, 23, 42, 0.05);
+}
+
+.castle-zoom-title {
+  margin: 0;
+  font-size: 1.32rem;
+  font-weight: 900;
+  color: var(--ink-900);
+}
+
+.castle-zoom-desc {
+  margin: 0;
+  font-size: 0.9rem;
+  line-height: 1.5;
+  color: var(--ink-600);
+}
+
+.castle-zoom-status {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  align-self: flex-start;
+  padding: 5px 12px;
+  border-radius: 999px;
+  font-size: 0.82rem;
+  font-weight: 800;
+  background: var(--mint-50);
+  color: var(--mint-700);
+  border: 1px solid var(--mint-300);
+}
+
+.castle-zoom-status.is-locked {
+  background: var(--gold-50);
+  color: var(--gold-700);
+  border-color: var(--gold-300);
+}
+
+.castle-zoom-gallery-label {
+  font-size: 0.82rem;
+  font-weight: 800;
+  color: var(--ink-600);
+  margin: 2px 0 0;
+}
+
+.castle-zoom-stages {
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: 8px;
+}
+
+.castle-stage-thumb {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+  padding: 6px 4px;
+  border-radius: 14px;
+  background: var(--surface);
+  border: 2px solid var(--border-soft);
+  cursor: pointer;
+  transition: transform 0.14s ease, border-color 0.14s ease, box-shadow 0.14s ease;
+}
+
+.castle-stage-thumb:hover {
+  transform: translateY(-2px);
+  border-color: var(--gold-400);
+}
+
+.castle-stage-thumb.is-selected {
+  border-color: var(--gold-500);
+  background: #fef9c3;
+  box-shadow: 0 6px 14px rgba(245, 158, 11, 0.25);
+}
+
+.castle-stage-thumb img {
+  width: 44px;
+  height: 44px;
+  border-radius: 10px;
+  object-fit: cover;
+}
+
+.castle-stage-thumb.is-locked img {
+  filter: grayscale(0.55) opacity(0.72);
+}
+
+.castle-stage-thumb span {
+  font-size: 0.7rem;
+  font-weight: 800;
+  color: var(--ink-700);
+  white-space: nowrap;
+}
+
+.castle-zoom-tip {
+  margin: 0;
+  font-size: 0.8rem;
+  line-height: 1.45;
+  color: var(--ink-500);
+  background: rgba(255, 255, 255, 0.7);
+  border-radius: 12px;
+  padding: 9px 12px;
+}
+
+@media (max-width: 820px) {
+  .castle-zoom-layout {
+    grid-template-columns: 1fr;
+  }
+  .castle-zoom-viewport {
+    max-height: 44vh;
+  }
+  .castle-stage-wrap .castle-diorama-btn {
+    height: 192px;
+  }
+}
