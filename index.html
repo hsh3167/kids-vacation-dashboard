@@ -194,6 +194,36 @@
               <button type="button" class="cheer-banner__btn" id="btn-cheer-hug">💖 힘내기!</button>
             </div>
 
+            <!-- Morning Weather Briefing + Daily Boss Quiz Strip -->
+            <div class="powerup-strip" id="powerup-strip">
+              <button type="button" class="weather-tile" id="btn-weather-brief" title="터치하면 날씨 브리핑을 읽어드려요">
+                <div class="weather-tile__main">
+                  <span class="weather-tile__emoji" id="weather-emoji">🌤️</span>
+                  <div class="weather-tile__info">
+                    <div class="weather-tile__top">
+                      <span class="weather-tile__temp" id="weather-temp">서울 날씨 불러오는 중...</span>
+                      <span class="weather-tile__sub" id="weather-minmax"></span>
+                    </div>
+                    <div class="weather-tile__tags" id="weather-tags">
+                      <span class="weather-tag">🧥 준비물 확인 중</span>
+                    </div>
+                  </div>
+                </div>
+                <span aria-hidden="true">📢</span>
+              </button>
+
+              <div class="quiz-entry-tile" id="quiz-entry-tile">
+                <div class="quiz-entry__left">
+                  <span class="quiz-entry__icon" id="quiz-entry-icon">👾</span>
+                  <div>
+                    <div class="quiz-entry__title">오늘의 보스 퀴즈</div>
+                    <div class="quiz-entry__sub" id="quiz-entry-sub">연산·국어·영어 3문제 → 🎰 뽑기 +1회!</div>
+                  </div>
+                </div>
+                <button type="button" class="quiz-go-btn" id="btn-open-quiz">⚔️ 도전!</button>
+              </div>
+            </div>
+
             <article class="card missions-card">
               <div class="missions-header">
                 <div class="selected-day-info">
@@ -506,6 +536,10 @@
               <span>엄마·아빠 비밀번호 (숫자 4자리)</span>
               <input type="text" id="adm-pin" maxlength="4" pattern="[0-9]{4}" inputmode="numeric" />
             </label>
+            <label class="form-field">
+              <span>🌤️ 우리 동네 날씨 지역</span>
+              <select id="adm-weather-city"></select>
+            </label>
             <label class="form-field form-field--check">
               <input type="checkbox" id="adm-require-pin" />
               <span>오늘의 별 받을 때 엄마·아빠 비밀번호 확인</span>
@@ -644,6 +678,29 @@
         <button type="button" class="cta-btn cta-btn--mint" id="btn-google-signin">G Google 계정으로 실시간 연결하기</button>
         <button type="button" class="cta-btn cta-btn--gold" id="btn-sync-now" hidden>🔄 지금 바로 클라우드에 저장</button>
         <button type="button" class="sub-action-btn sub-action-btn--ghost" id="btn-google-signout" hidden>이 기기에서 연결 해제 (로그아웃)</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- MODAL 7: DAILY BOSS QUIZ (9yo Math / Korean / English) -->
+  <div class="modal-backdrop" id="modal-quiz" hidden role="dialog" aria-modal="true" aria-labelledby="quiz-modal-title">
+    <div class="modal-card modal-card--quiz">
+      <div class="modal-head">
+        <h3 id="quiz-modal-title">👾 오늘의 보스 퀴즈</h3>
+        <button type="button" class="modal-close" data-close-modal="modal-quiz" aria-label="닫기">✕</button>
+      </div>
+      <div class="quiz-hud">
+        <span class="quiz-subject-pill" id="quiz-subject-pill">1 / 3 · 🔢 연산 보스</span>
+        <div class="quiz-hp-row" id="quiz-hp-row" aria-label="보스 체력">❤️❤️❤️</div>
+      </div>
+      <div class="quiz-boss-stage">
+        <div class="quiz-boss-emoji" id="quiz-boss-emoji">👾</div>
+        <div class="quiz-prompt-box" id="quiz-prompt-box">문제를 준비 중이에요...</div>
+      </div>
+      <div class="quiz-options-grid" id="quiz-options-grid"></div>
+      <div class="quiz-feedback" id="quiz-feedback" hidden></div>
+      <div class="quiz-next-wrap" id="quiz-next-wrap" hidden>
+        <button type="button" class="cta-btn cta-btn--gold" id="btn-quiz-next">다음 보스 만나기 ▶</button>
       </div>
     </div>
   </div>

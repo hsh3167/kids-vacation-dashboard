@@ -19,6 +19,8 @@ import {
   getSyncUser,
   pushBoardStateToCloud,
 } from './firebase.js';
+import { createBossQuizSet } from './quiz.js';
+import { WEATHER_CITIES, fetchMorningWeather } from './weather.js';
 
 // ============================================================================
 // State & Persistence (Local + Real-Time Cloud Sync)
@@ -232,6 +234,12 @@ function renderHeader() {
   }
 
   $('#nav-star-badge').textContent = String(state.availableStars);
+  const gachaBadge = $('#nav-gacha-badge');
+  if (gachaBadge) {
+    const pulls = state.gachaPulls || 0;
+    gachaBadge.textContent = String(pulls);
+    gachaBadge.hidden = pulls <= 0;
+  }
   $('#btn-toggle-sound').textContent = cfg.soundMuted ? '🔇' : '🔊';
   sound.setMuted(cfg.soundMuted);
   sound.setVoiceEnabled(cfg.voiceAlarmEnabled);
@@ -272,6 +280,8 @@ function renderPetCard(customSpeech = null) {
   }
 
   $('#stat-streak').textContent = String(computeStreak());
+  const pullsEl = $('#stat-gacha-pulls');
+  if (pullsEl) pullsEl.textContent = String(state.gachaPulls || 0);
 }
 
 function renderSidebarSummary() {
@@ -591,6 +601,7 @@ function renderAll() {
   renderPetCard();
   renderSidebarSummary();
   renderTodayMissions();
+  renderQuizEntry();
   renderCalendar();
   renderShop();
   renderStickers();
@@ -1044,6 +1055,13 @@ function openAdminPanel() {
   $('#adm-goal-stars').value = cfg.goalStars;
   $('#adm-cheer-msg').value = cfg.cheerMessage;
   $('#adm-pin').value = cfg.parentPin;
+  const citySel = $('#adm-weather-city');
+  if (citySel) {
+    citySel.innerHTML = WEATHER_CITIES.map(
+      (c) => `<option value="${c.key}">${escapeHtml(c.name)}</option>`
+    ).join('');
+    citySel.value = cfg.weatherCity || 'seoul';
+  }
   $('#adm-require-pin').checked = cfg.requireParentPin;
   $('#adm-voice-alarm').checked = cfg.voiceAlarmEnabled;
 
@@ -1421,11 +1439,17 @@ function bindEvents() {
     cfg.goalStars = Math.max(5, Number($('#adm-goal-stars').value) || 20);
     cfg.cheerMessage = $('#adm-cheer-msg').value.trim() || cfg.cheerMessage;
     cfg.parentPin = pin;
+    const prevCity = cfg.weatherCity;
+    const cityVal = $('#adm-weather-city')?.value;
+    if (cityVal) cfg.weatherCity = cityVal;
     cfg.requireParentPin = $('#adm-require-pin').checked;
     cfg.voiceAlarmEnabled = $('#adm-voice-alarm').checked;
 
     saveState();
     renderAll();
+    if (prevCity !== cfg.weatherCity) {
+      loadWeatherBriefing(true);
+    }
     sound.playBlockClear();
     showToast('✅ 설정이 저장되었어요!');
   });
@@ -1666,18 +1690,231 @@ function updateSyncUI({ connected, syncing, user, offline, error }) {
   }
 }
 
+// ============================================================================
+// Morning Weather Briefing & Daily Boss Quiz Controller
+// ============================================================================
+
+let currentWeather = null;
+let quizSession = null;
+
+async function loadWeatherBriefing(force = false) {
+  const cityKey = state.config.weatherCity || 'seoul';
+  if (!force && currentWeather && currentWeather.cityKey === cityKey) return;
+
+  const tempEl = $('#weather-temp');
+  const minmaxEl = $('#weather-minmax');
+  const emojiEl = $('#weather-emoji');
+  const tagsEl = $('#weather-tags');
+  if (!tempEl) return;
+
+  const cityName = WEATHER_CITIES.find((c) => c.key === cityKey)?.name || '서울';
+  tempEl.textContent = `${cityName} 날씨 불러오는 중...`;
+
+  try {
+    const w = await fetchMorningWeather(cityKey);
+    currentWeather = w;
+    emojiEl.textContent = w.emoji;
+    tempEl.textContent = `${w.cityName} ${w.temp}°C · ${w.condition}`;
+    minmaxEl.textContent = `최저 ${w.minTemp}° / 최고 ${w.maxTemp}° · 공기 ${w.airGrade}`;
+
+    const tags = (w.items || []).map(
+      (item) => `<span class="weather-tag ${item.includes('마스크') || item.includes('우산') ? 'weather-tag--warn' : ''}">${escapeHtml(item)}</span>`
+    );
+    tagsEl.innerHTML = tags.join('');
+  } catch {
+    emojiEl.textContent = '🌤️';
+    tempEl.textContent = `${cityName} 오늘의 준비물`;
+    minmaxEl.textContent = '외출 전 창밖을 확인해요';
+    tagsEl.innerHTML = '<span class="weather-tag">🧥 따뜻한 외투</span><span class="weather-tag">💧 물병 챙기기</span>';
+  }
+}
+
+function renderQuizEntry() {
+  const tile = $('#quiz-entry-tile');
+  const sub = $('#quiz-entry-sub');
+  const btn = $('#btn-open-quiz');
+  const icon = $('#quiz-entry-icon');
+  if (!tile) return;
+
+  const todayKey = formatDateKey(new Date());
+  const cleared = (state.quizClearedDates || []).includes(todayKey);
+  tile.classList.toggle('is-cleared', cleared);
+  if (cleared) {
+    icon.textContent = '🏆';
+    sub.textContent = '오늘 보스 클리어 완료! 더 연습할까요?';
+    btn.textContent = '🎲 연습하기';
+  } else {
+    icon.textContent = '👾';
+    sub.textContent = '연산·국어·영어 3문제 → 🎰 뽑기 +1회!';
+    btn.textContent = '⚔️ 도전!';
+  }
+}
+
+function startBossQuiz() {
+  const todayKey = formatDateKey(new Date());
+  const alreadyCleared = (state.quizClearedDates || []).includes(todayKey);
+  const seed = alreadyCleared ? `practice_${Date.now()}` : todayKey;
+
+  quizSession = {
+    todayKey,
+    isPractice: alreadyCleared,
+    questions: createBossQuizSet(seed),
+    index: 0,
+    answered: false,
+  };
+
+  sound.playPop();
+  $('#quiz-modal-title').textContent = alreadyCleared ? '🎲 보스 퀴즈 연습 모드' : '👾 오늘의 보스 퀴즈';
+  renderQuizQuestion();
+  openModal('modal-quiz');
+}
+
+function renderQuizQuestion() {
+  if (!quizSession) return;
+  const q = quizSession.questions[quizSession.index];
+  const total = quizSession.questions.length;
+  const remainingHp = total - quizSession.index - (quizSession.answered ? 1 : 0);
+
+  $('#quiz-subject-pill').textContent = `${quizSession.index + 1} / ${total} · ${q.subject}`;
+  $('#quiz-hp-row').textContent = '❤️'.repeat(Math.max(0, remainingHp)) + '🤍'.repeat(Math.max(0, total - remainingHp));
+  $('#quiz-boss-emoji').textContent = q.bossEmoji;
+  $('#quiz-prompt-box').textContent = q.prompt;
+
+  $('#quiz-options-grid').innerHTML = q.options
+    .map(
+      (opt, i) => `
+      <button type="button" class="quiz-opt-btn" data-quiz-opt="${i}">
+        ${escapeHtml(opt)}
+      </button>
+    `
+    )
+    .join('');
+
+  $('#quiz-feedback').hidden = true;
+  $('#quiz-next-wrap').hidden = true;
+}
+
+function handleQuizOption(optIdx, btnEl, event) {
+  if (!quizSession || quizSession.answered) return;
+  const q = quizSession.questions[quizSession.index];
+  const chosen = q.options[optIdx];
+  const fb = $('#quiz-feedback');
+
+  if (chosen === q.answer) {
+    quizSession.answered = true;
+    btnEl.classList.add('is-correct');
+    $$('#quiz-options-grid .quiz-opt-btn').forEach((b) => (b.disabled = true));
+
+    const bossEl = $('#quiz-boss-emoji');
+    bossEl.classList.remove('is-hit');
+    void bossEl.offsetWidth;
+    bossEl.classList.add('is-hit');
+
+    const total = quizSession.questions.length;
+    const remain = total - quizSession.index - 1;
+    $('#quiz-hp-row').textContent = '❤️'.repeat(Math.max(0, remain)) + '🤍'.repeat(total - remain);
+
+    sound.playBlockClear();
+    const x = event?.clientX || window.innerWidth / 2;
+    const y = event?.clientY || window.innerHeight / 2;
+    confetti.burst(45, x, y);
+    spawnFloatPopup('💥 명중! 정답!', x, y, 'gold');
+
+    fb.className = 'quiz-feedback quiz-feedback--ok';
+    fb.textContent = `🎉 ${q.explain}`;
+    fb.hidden = false;
+
+    const isLast = quizSession.index >= total - 1;
+    $('#btn-quiz-next').textContent = isLast ? '🏆 보스 처치 완료! 보상 받기' : '다음 보스 만나기 ▶';
+    $('#quiz-next-wrap').hidden = false;
+  } else {
+    btnEl.classList.add('is-wrong');
+    btnEl.disabled = true;
+    sound.playError();
+    fb.className = 'quiz-feedback quiz-feedback--hint';
+    fb.textContent = `💡 아깝다! 다시 해 볼까요? 힌트: ${q.hint}`;
+    fb.hidden = false;
+  }
+}
+
+function handleQuizNext() {
+  if (!quizSession) return;
+  sound.playPop();
+
+  if (quizSession.index < quizSession.questions.length - 1) {
+    quizSession.index += 1;
+    quizSession.answered = false;
+    renderQuizQuestion();
+    return;
+  }
+
+  // All 3 rounds cleared!
+  const wasPractice = quizSession.isPractice;
+  const todayKey = quizSession.todayKey;
+  closeModal('modal-quiz');
+  quizSession = null;
+
+  if (!wasPractice) {
+    state.quizClearedDates = state.quizClearedDates || [];
+    if (!state.quizClearedDates.includes(todayKey)) {
+      state.quizClearedDates.push(todayKey);
+      state.gachaPulls = (state.gachaPulls || 0) + 1;
+    }
+    saveState();
+    renderAll();
+    sound.playFanfare();
+    renderPetCard('우와!! 오늘의 보스 퀴즈 3문제를 다 맞혔어!! 천재 탐험가야! 👾🏆');
+    showCelebration({
+      visualHtml: '👾',
+      title: '오늘의 보스 퀴즈 클리어!',
+      body: '연산 · 국어 · 영어 3라운드를 모두 멋지게 이겼어요!',
+      rewardText: '🎰 스티커 뽑기 +1회 획득!',
+      shower: true,
+    });
+  } else {
+    sound.playFanfare();
+    confetti.shower(90);
+    renderPetCard('연습 보스 퀴즈까지 3문제 올클리어! 실력이 쑥쑥 자라고 있어! 🌟');
+    showToast('🏆 연습 보스 퀴즈 3문제 완벽 클리어!');
+  }
+}
+
+function bindWeatherAndQuizEvents() {
+  $('#btn-weather-brief')?.addEventListener('click', () => {
+    sound.playPop();
+    if (currentWeather) {
+      const msg = `${currentWeather.cityName} 지금 ${currentWeather.temp}도, ${currentWeather.condition}이에요. ${currentWeather.tip}`;
+      renderPetCard(`🌤️ ${currentWeather.tip}`);
+      sound.speak(msg);
+      showToast(`🌤️ ${currentWeather.tip}`);
+    } else {
+      loadWeatherBriefing(true);
+    }
+  });
+
+  $('#btn-open-quiz')?.addEventListener('click', startBossQuiz);
+  $('#btn-quiz-next')?.addEventListener('click', handleQuizNext);
+
+  $('#quiz-options-grid')?.addEventListener('click', (e) => {
+    const btn = e.target.closest('[data-quiz-opt]');
+    if (btn) handleQuizOption(Number(btn.dataset.quizOpt), btn, e);
+  });
+}
+
 function init() {
   bindEvents();
+  bindWeatherAndQuizEvents();
   initPwaAndFullscreen();
   setTimerMinutes(15);
   renderAll();
+  loadWeatherBriefing();
   setInterval(updateClockAndAlarms, 15000);
+  setInterval(() => loadWeatherBriefing(true), 30 * 60 * 1000);
 
   initFirebaseSync({
     onStatusChange: updateSyncUI,
     onRemoteState: async (remoteState, { exists }) => {
       if (!exists) {
-        // First time this Google account connects: upload current local board to cloud
         try {
           await pushBoardStateToCloud(state);
           showToast('☁️ 현재 대시보드를 클라우드에 처음 저장했어요!');
@@ -1687,9 +1924,13 @@ function init() {
         return;
       }
       if (remoteState) {
+        const prevCity = state.config.weatherCity;
         state = mergeWithDefaults(remoteState);
         saveState(true);
         renderAll();
+        if (prevCity !== state.config.weatherCity) {
+          loadWeatherBriefing(true);
+        }
         showToast('☁️ 다른 기기의 변경 내용이 실시간 반영되었어요!');
       }
     },
@@ -1697,4 +1938,5 @@ function init() {
 }
 
 init();
+
 

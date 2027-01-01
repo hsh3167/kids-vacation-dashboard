@@ -1,4 +1,4 @@
-const CACHE_NAME = 'starlight-vacation-v3';
+const CACHE_NAME = 'starlight-vacation-v4';
 const ASSETS = [
   './',
   './index.html',
@@ -7,6 +7,8 @@ const ASSETS = [
   './css/styles.css',
   './js/data.js',
   './js/firebase.js',
+  './js/quiz.js',
+  './js/weather.js',
   './js/sound.js',
   './js/confetti.js',
   './js/app.js',
@@ -36,6 +38,7 @@ self.addEventListener('fetch', (event) => {
   if (event.request.method !== 'GET') return;
   const url = new URL(event.request.url);
   if (url.origin !== self.location.origin) return;
+  if (url.pathname.startsWith('/api/')) return;
 
   event.respondWith(
     fetch(event.request)

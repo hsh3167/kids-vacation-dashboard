@@ -114,6 +114,7 @@ export const DEFAULT_CONFIG = {
   requireParentPin: true,
   soundMuted: false,
   voiceAlarmEnabled: true,
+  weatherCity: 'seoul',
   mathGoal: 30,
   bookGoal: 20,
   dayTypeMap: {
@@ -195,6 +196,7 @@ export function createInitialState() {
     booksRead: 0,
     mathPages: 0,
     focusSessionsDone: 0,
+    quizClearedDates: [],
     unlockedBadges: [],
     specialDates: {
       '2027-01-01': '새해 첫날 🎍',
