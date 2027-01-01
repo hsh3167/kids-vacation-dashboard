@@ -103,34 +103,46 @@
             <!-- Card 1: 5-Stage 3D Starlight Castle Builder -->
             <article class="card pet-card castle-card" id="pet-card">
               <div class="pet-card__top">
-                <span class="level-chip" id="pet-level-badge">1단계 · 성터 다지기</span>
+                <span class="level-chip" id="pet-level-badge">1단계 · 꼬마 거지</span>
                 <span class="star-pill star-pill--gold">⭐ <strong id="stat-total-stars">0</strong> / <span id="stat-goal-stars">20</span>개</span>
               </div>
 
               <div class="pet-stage">
-                <div class="castle-stage-wrap">
-                  <button type="button" class="castle-diorama-btn" id="btn-tap-pet" aria-label="별빛 성 뚝딱뚝딱 응원하기">
-                    <img src="./assets/castle-lv1.webp" alt="별빛 성" class="castle-diorama-img" id="pet-image" />
-                    <div class="castle-motes" aria-hidden="true">
-                      <span class="castle-mote">✨</span>
-                      <span class="castle-mote">⭐</span>
-                      <span class="castle-mote">✨</span>
-                      <span class="castle-mote">🌟</span>
-                    </div>
-                  </button>
-                  <button type="button" class="castle-zoom-pill" id="btn-open-castle-zoom" aria-label="별빛 성 크게 확대해서 보기">
-                    🔍 크게 보기
-                  </button>
+                <div class="royal-duo-stage">
+                  <!-- Left: 3D Castle -->
+                  <div class="castle-stage-wrap">
+                    <button type="button" class="castle-diorama-btn" id="btn-tap-pet" aria-label="별빛 성 뚝딱뚝딱 응원하기">
+                      <img src="./assets/castle-lv1.webp" alt="별빛 성" class="castle-diorama-img" id="pet-image" />
+                      <div class="castle-motes" aria-hidden="true">
+                        <span class="castle-mote">✨</span>
+                        <span class="castle-mote">⭐</span>
+                        <span class="castle-mote">✨</span>
+                        <span class="castle-mote">🌟</span>
+                      </div>
+                    </button>
+                    <button type="button" class="castle-zoom-pill" id="btn-open-castle-zoom" aria-label="별빛 성 크게 확대해서 보기">
+                      🔍 성 크게
+                    </button>
+                  </div>
+
+                  <!-- Right: 3D Castle Owner (Rank-Up Boy Character) -->
+                  <div class="owner-stage-wrap rank-stage-1" id="owner-stage-wrap">
+                    <button type="button" class="owner-portrait-btn" id="btn-open-owner-zoom" aria-label="성의 주인 캐릭터 크게 보기">
+                      <img src="./assets/char-lv1.webp" alt="성의 주인 한서준 캐릭터" class="owner-portrait-img" id="owner-image" />
+                      <span class="owner-rank-pill" id="owner-rank-pill">🪵 꼬마 거지</span>
+                      <span class="owner-zoom-badge" aria-hidden="true">🔍</span>
+                    </button>
+                  </div>
                 </div>
                 <div class="pet-speech" id="pet-speech">
-                  뚝딱뚝딱! 오늘 공부부터 시작해서 첫 돌을 올려 보자! 🧱
+                  지금은 꼬마 거지지만 매일 공부해서 꼭 왕이 될 거야! 👑
                 </div>
               </div>
 
               <div class="pet-info">
                 <div class="pet-info__row">
                   <strong class="pet-name" id="pet-name">별빛 성터 공사장</strong>
-                  <span class="pet-next-hint" id="pet-next-hint">다음 단계까지 ⭐ 4개</span>
+                  <span class="pet-next-hint" id="pet-next-hint">다음 신분까지 ⭐ 4개</span>
                 </div>
                 <div class="progress-track progress-track--gold">
                   <div class="progress-fill progress-fill--gold" id="pet-evo-bar" style="width: 0%"></div>
@@ -742,16 +754,20 @@
     </div>
   </div>
 
-  <!-- MODAL 8: 3D CASTLE ZOOM & 5-STAGE SHOWCASE -->
+  <!-- MODAL 8: 3D CASTLE & OWNER ZOOM SHOWCASE -->
   <div class="modal-backdrop" id="modal-castle-zoom" hidden role="dialog" aria-modal="true" aria-labelledby="castle-zoom-modal-title">
     <div class="modal-card modal-card--castle-zoom">
       <div class="modal-head">
-        <h3 id="castle-zoom-modal-title">🏰 별빛 성 크게 보기</h3>
+        <h3 id="castle-zoom-modal-title">🏰 별빛 성 · 👑 성의 주인 크게 보기</h3>
         <button type="button" class="modal-close" data-close-modal="modal-castle-zoom" aria-label="닫기">✕</button>
       </div>
       <div class="castle-zoom-layout">
         <div class="castle-zoom-stage-col">
-          <div class="castle-zoom-viewport" id="castle-zoom-viewport" aria-label="별빛 성 확대 화면">
+          <div class="castle-zoom-mode-tabs" role="tablist" aria-label="확대 대상 전환">
+            <button type="button" class="zoom-mode-tab is-active" id="btn-zoom-mode-castle" data-zoom-mode="castle">🏰 나의 성</button>
+            <button type="button" class="zoom-mode-tab" id="btn-zoom-mode-owner" data-zoom-mode="owner">👑 성의 주인</button>
+          </div>
+          <div class="castle-zoom-viewport" id="castle-zoom-viewport" aria-label="별빛 성 및 주인 확대 화면">
             <img src="./assets/castle-lv1.webp" alt="별빛 성 확대 이미지" class="castle-zoom-img" id="castle-zoom-img" draggable="false" />
             <div class="castle-motes" aria-hidden="true">
               <span class="castle-mote">✨</span>
@@ -759,7 +775,6 @@
               <span class="castle-mote">✨</span>
               <span class="castle-mote">🌟</span>
             </div>
-            <div class="castle-zoom-lock-badge" id="castle-zoom-lock-badge" hidden>🔒 별 4개 모으면 완공! · 미리보기</div>
             <div class="castle-zoom-pan-hint" id="castle-zoom-pan-hint" hidden>🖐️ 드래그해서 구석구석 살펴보세요</div>
           </div>
           <div class="castle-zoom-controls">
@@ -773,21 +788,24 @@
 
         <div class="castle-zoom-info-col">
           <div class="castle-zoom-meta-card">
-            <span class="level-chip" id="castle-zoom-badge">1단계 · 성터 다지기</span>
+            <div class="castle-zoom-badges-row">
+              <span class="level-chip" id="castle-zoom-badge">1단계 · 꼬마 거지</span>
+              <span class="castle-zoom-rank-chip" id="castle-zoom-rank-chip">🪵 신분: 꼬마 거지</span>
+            </div>
             <h4 class="castle-zoom-title" id="castle-zoom-name">별빛 성터 공사장</h4>
             <p class="castle-zoom-desc" id="castle-zoom-desc">첫 주춧돌을 놓았어요!</p>
-            <div class="castle-zoom-status" id="castle-zoom-status">✅ 건설 완료!</div>
+            <div class="castle-zoom-status" id="castle-zoom-status">✨ 지금 나의 성 & 신분!</div>
             <div class="progress-track progress-track--gold">
               <div class="progress-fill progress-fill--gold" id="castle-zoom-progress-fill" style="width: 0%"></div>
             </div>
             <small id="castle-zoom-progress-text">모은 별 ⭐ 0개</small>
           </div>
 
-          <div class="castle-zoom-gallery-label">🏗️ 5단계 성 설계도 구경하기 (눌러서 전환)</div>
+          <div class="castle-zoom-gallery-label">🔒 5단계 성장 기록 (별을 모아야 다음 단계가 열려요!)</div>
           <div class="castle-zoom-stages" id="castle-zoom-stages"></div>
 
           <p class="castle-zoom-tip">
-            💡 <strong>➕ 확대</strong>를 누르거나 성을 두 번 탭하면 최대 250%까지 커져요! 확대된 상태에서 손가락으로 끌면 탑과 다리를 가까이서 볼 수 있어요.
+            💡 <strong>➕ 확대</strong>나 두 번 탭으로 최대 250%까지 커져요! 꼬마 거지에서 시작해 별 20개를 모으면 <strong>👑 별빛 왕국의 왕</strong>이 됩니다!
           </p>
         </div>
       </div>

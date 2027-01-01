@@ -3919,7 +3919,240 @@ img {
   .castle-zoom-viewport {
     max-height: 44vh;
   }
-  .castle-stage-wrap .castle-diorama-btn {
-    height: 192px;
-  }
 }
+
+/* ==========================================================================
+   Royal Duo Stage (3D Castle + Rank-Up Owner Character) & Sealed Future Stages
+   ========================================================================== */
+
+.royal-duo-stage {
+  display: grid;
+  grid-template-columns: minmax(0, 1.08fr) minmax(0, 0.92fr);
+  gap: 10px;
+  width: 100%;
+  align-items: stretch;
+}
+
+.royal-duo-stage .castle-stage-wrap {
+  max-width: none;
+  width: 100%;
+}
+
+.royal-duo-stage .castle-diorama-btn {
+  width: 100%;
+  height: 176px;
+}
+
+.royal-duo-stage .castle-zoom-pill {
+  right: 7px;
+  bottom: 7px;
+  padding: 4px 9px;
+  font-size: 0.72rem;
+}
+
+.owner-stage-wrap {
+  position: relative;
+  display: flex;
+  width: 100%;
+}
+
+.owner-portrait-btn {
+  position: relative;
+  width: 100%;
+  height: 176px;
+  border-radius: 24px;
+  background: linear-gradient(180deg, #fffdf7 0%, #fef3c7 100%);
+  border: 2px solid rgba(245, 158, 11, 0.28);
+  box-shadow: 0 10px 24px rgba(245, 158, 11, 0.14);
+  padding: 4px 4px 24px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  overflow: hidden;
+  cursor: pointer;
+  transition: transform 0.16s cubic-bezier(0.34, 1.56, 0.64, 1), box-shadow 0.16s ease;
+}
+
+.owner-portrait-btn:hover {
+  transform: translateY(-2px) scale(1.025);
+  box-shadow: 0 12px 28px rgba(245, 158, 11, 0.26);
+}
+
+.owner-portrait-btn:active {
+  transform: scale(0.97);
+}
+
+.owner-portrait-img {
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  border-radius: 18px;
+  animation: petIdleFloat 3.8s ease-in-out infinite;
+  animation-delay: 0.45s;
+}
+
+.owner-rank-pill {
+  position: absolute;
+  left: 50%;
+  bottom: 7px;
+  transform: translateX(-50%);
+  z-index: 3;
+  padding: 3px 9px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.95);
+  border: 1.5px solid rgba(245, 158, 11, 0.45);
+  color: var(--ink-900);
+  font-size: 0.72rem;
+  font-weight: 900;
+  white-space: nowrap;
+  box-shadow: 0 3px 10px rgba(15, 23, 42, 0.12);
+}
+
+.owner-zoom-badge {
+  position: absolute;
+  top: 7px;
+  right: 7px;
+  z-index: 3;
+  width: 24px;
+  height: 24px;
+  border-radius: 50%;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  background: rgba(255, 255, 255, 0.9);
+  border: 1px solid rgba(245, 158, 11, 0.35);
+  font-size: 0.7rem;
+  box-shadow: 0 2px 6px rgba(15, 23, 42, 0.12);
+}
+
+/* Rank-specific Owner Frame Auras */
+.owner-stage-wrap.rank-stage-2 .owner-portrait-btn {
+  background: linear-gradient(180deg, #f0f9ff 0%, #e0f2fe 100%);
+  border-color: #38bdf8;
+}
+.owner-stage-wrap.rank-stage-3 .owner-portrait-btn {
+  background: linear-gradient(180deg, #eff6ff 0%, #dbeafe 100%);
+  border-color: #3b82f6;
+  box-shadow: 0 10px 24px rgba(59, 130, 246, 0.22);
+}
+.owner-stage-wrap.rank-stage-4 .owner-portrait-btn {
+  background: linear-gradient(180deg, #f5f3ff 0%, #ede9fe 100%);
+  border-color: #8b5cf6;
+  box-shadow: 0 10px 24px rgba(139, 92, 246, 0.24);
+}
+.owner-stage-wrap.rank-stage-5 .owner-portrait-btn {
+  background: linear-gradient(180deg, #fef9c3 0%, #fde68a 100%);
+  border-color: #f59e0b;
+  box-shadow: 0 0 0 3px rgba(251, 191, 36, 0.3), 0 12px 28px rgba(245, 158, 11, 0.34);
+}
+.owner-stage-wrap.rank-stage-5 .owner-rank-pill {
+  background: linear-gradient(135deg, #fde047 0%, #f59e0b 100%);
+  border-color: #b45309;
+  color: #451a03;
+}
+
+/* Sealed Locked Steps (No Sneak Peek!) */
+.castle-step.is-locked {
+  background: var(--surface-soft);
+  border-style: dashed;
+  border-color: var(--border-strong);
+  color: var(--ink-400);
+  opacity: 0.85;
+}
+
+.castle-step.is-locked:hover {
+  transform: none;
+  box-shadow: none;
+}
+
+/* Zoom Modal Mode Tabs (Castle vs Owner) */
+.castle-zoom-mode-tabs {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+  background: rgba(255, 255, 255, 0.8);
+  padding: 5px;
+  border-radius: 16px;
+  border: 1.5px solid var(--border-soft);
+}
+
+.zoom-mode-tab {
+  padding: 9px 12px;
+  border-radius: 12px;
+  border: 0;
+  background: transparent;
+  color: var(--ink-600);
+  font-size: 0.88rem;
+  font-weight: 900;
+  cursor: pointer;
+  transition: background 0.16s ease, color 0.16s ease, box-shadow 0.16s ease;
+}
+
+.zoom-mode-tab.is-active {
+  background: linear-gradient(135deg, #fde047 0%, #f59e0b 100%);
+  color: #451a03;
+  box-shadow: 0 4px 12px rgba(245, 158, 11, 0.28);
+}
+
+.castle-zoom-badges-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+
+.castle-zoom-rank-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 4px 10px;
+  border-radius: 999px;
+  font-size: 0.78rem;
+  font-weight: 800;
+  background: #eff6ff;
+  color: #1d4ed8;
+  border: 1px solid #bfdbfe;
+}
+
+/* Locked Secret Vault Thumbnails in Modal (Zero Image Preview!) */
+.castle-stage-thumb.is-locked-secret {
+  background: linear-gradient(180deg, #f8fafc 0%, #f1f5f9 100%);
+  border: 2px dashed #cbd5e1;
+  color: var(--ink-400);
+  cursor: not-allowed;
+}
+
+.castle-stage-thumb.is-locked-secret:hover {
+  transform: none;
+  border-color: #cbd5e1;
+}
+
+.castle-secret-box {
+  width: 44px;
+  height: 44px;
+  border-radius: 10px;
+  background: linear-gradient(135deg, #e2e8f0 0%, #cbd5e1 100%);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 1.25rem;
+  color: #475569;
+}
+
+/* Celebration Dual Visual (Castle + New Rank Owner Side-by-Side) */
+.celebrate-duo {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 14px;
+}
+
+.celebrate-duo img {
+  width: 136px;
+  height: 136px;
+  border-radius: 22px;
+  object-fit: contain;
+  background: #fff9ed;
+  box-shadow: 0 10px 24px rgba(245, 158, 11, 0.24);
+}
+

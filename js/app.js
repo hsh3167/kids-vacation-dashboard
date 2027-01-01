@@ -315,29 +315,43 @@ function renderPetCard(customSpeech = null) {
     imgEl.setAttribute('alt', stage.name);
   }
 
+  // Update Castle Owner Character (Beggar -> King Rank-Up)
+  const ownerImgEl = $('#owner-image');
+  if (ownerImgEl && stage.ownerImage && ownerImgEl.getAttribute('src') !== stage.ownerImage) {
+    ownerImgEl.setAttribute('src', stage.ownerImage);
+    ownerImgEl.setAttribute('alt', `${cfg.childName} · ${stage.rankName}`);
+  }
+  const ownerPillEl = $('#owner-rank-pill');
+  if (ownerPillEl) {
+    ownerPillEl.textContent = `${stage.rankEmoji} ${stage.rankName}`;
+  }
+  const ownerWrapEl = $('#owner-stage-wrap');
+  if (ownerWrapEl) {
+    ownerWrapEl.className = `owner-stage-wrap rank-stage-${stage.level}`;
+  }
+
   if (stage.level < CASTLE_STAGES.length) {
     const span = stage.nextStars - stage.minStars;
     const progress = Math.max(0, state.totalStarsEarned - stage.minStars);
     const pct = Math.min(100, Math.round((progress / span) * 100));
     const remain = Math.max(0, stage.nextStars - state.totalStarsEarned);
-    $('#pet-next-hint').textContent = `다음 단계까지 ⭐ ${remain}개`;
+    $('#pet-next-hint').textContent = `다음 신분까지 ⭐ ${remain}개`;
     $('#pet-evo-bar').style.width = `${pct}%`;
   } else {
-    $('#pet-next-hint').textContent = '전설의 대성 완공! 👑';
+    $('#pet-next-hint').textContent = '전설의 왕 등극! 👑';
     $('#pet-evo-bar').style.width = '100%';
   }
 
-  // Render 5-stage Castle Construction Stepper (clickable to open zoomed preview)
+  // Render 5-stage Rank & Castle Stepper (future stages are strictly sealed — no sneak peek!)
   const stepsEl = $('#castle-steps');
   if (stepsEl) {
     stepsEl.innerHTML = CASTLE_STAGES.map((st) => {
-      const cls =
-        st.level < stage.level
-          ? 'is-done'
-          : st.level === stage.level
-          ? 'is-current'
-          : '';
-      return `<button type="button" class="castle-step ${cls}" data-castle-stage="${st.level}" title="${st.name} (⭐ ${st.minStars}개) 크게 보기"><span>${st.level}단계</span><span>${st.shortLabel}</span></button>`;
+      const unlocked = st.level <= stage.level;
+      if (!unlocked) {
+        return `<button type="button" class="castle-step is-locked" data-castle-locked="${st.minStars}" data-castle-level="${st.level}" title="별 ${st.minStars}개를 모으면 공개돼요!"><span>🔒 ${st.level}단계</span><span>???</span></button>`;
+      }
+      const cls = st.level < stage.level ? 'is-done' : 'is-current';
+      return `<button type="button" class="castle-step ${cls}" data-castle-stage="${st.level}" title="${st.rankName} · ${st.name} 크게 보기"><span>${st.level}단계</span><span>${st.rankShort}</span></button>`;
     }).join('');
   }
 
@@ -955,11 +969,11 @@ function handlePullGacha() {
 }
 
 function triggerEvolutionModal(newStage) {
-  renderPetCard(`짜잔!! "${newStage.name}"(이)가 완성되었어요!! 🏰✨`);
+  renderPetCard(`신분 상승!! ${newStage.rankEmoji} "${newStage.rankName}"(이)가 되었어요!! 👑🏰✨`);
   showCelebration({
-    visualHtml: `<img src="${newStage.image}" alt="${escapeHtml(newStage.name)}" />`,
-    title: `🏰 성 업그레이드! ${newStage.name}`,
-    body: newStage.desc,
+    visualHtml: `<div class="celebrate-duo"><img src="${newStage.image}" alt="${escapeHtml(newStage.name)}" /><img src="${newStage.ownerImage}" alt="${escapeHtml(newStage.rankName)}" /></div>`,
+    title: `👑 신분 상승! ${newStage.rankName}`,
+    body: `${newStage.rankDesc} "${newStage.name}"도 함께 완공되었어요!`,
     rewardText: `${newStage.badge} 달성!`,
     shower: true,
   });
@@ -981,10 +995,11 @@ function handleTapPet() {
 }
 
 // ============================================================================
-// 3D Castle Interactive Zoom & 5-Stage Showcase Viewer
+// 3D Castle & Owner Interactive Zoom Showcase (Locked Future Stages Sealed!)
 // ============================================================================
 
 let castleZoomStageLevel = 1;
+let castleZoomMode = 'castle'; // 'castle' | 'owner'
 let castleZoomScale = 1;
 let castleZoomPanX = 0;
 let castleZoomPanY = 0;
@@ -1042,41 +1057,53 @@ function resetCastleZoom() {
 
 function renderCastleZoom() {
   const currentStage = getCastleStage(state.totalStarsEarned);
+  // Strictly clamp to unlocked stages only — never preview locked future castles or ranks!
+  const safeLevel = Math.min(castleZoomStageLevel, currentStage.level);
+  castleZoomStageLevel = safeLevel;
   const viewStage =
-    CASTLE_STAGES.find((s) => s.level === castleZoomStageLevel) || currentStage;
-  const isUnlocked = state.totalStarsEarned >= viewStage.minStars;
-  const remain = Math.max(0, viewStage.minStars - state.totalStarsEarned);
+    CASTLE_STAGES.find((s) => s.level === safeLevel) || currentStage;
 
+  // Update Castle / Owner mode tabs
+  $$('[data-zoom-mode]').forEach((tab) => {
+    tab.classList.toggle('is-active', tab.dataset.zoomMode === castleZoomMode);
+  });
+
+  const isOwner = castleZoomMode === 'owner';
   const img = $('#castle-zoom-img');
   if (img) {
-    img.setAttribute('src', viewStage.image);
-    img.setAttribute('alt', `${viewStage.name} 확대 이미지`);
+    img.setAttribute('src', isOwner ? viewStage.ownerImage : viewStage.image);
+    img.setAttribute(
+      'alt',
+      isOwner
+        ? `${state.config.childName} · ${viewStage.rankName} 확대 이미지`
+        : `${viewStage.name} 확대 이미지`
+    );
   }
 
-  const vp = $('#castle-zoom-viewport');
-  if (vp) vp.classList.toggle('is-locked', !isUnlocked);
-
-  const lockBadge = $('#castle-zoom-lock-badge');
-  if (lockBadge) {
-    lockBadge.hidden = isUnlocked;
-    if (!isUnlocked) {
-      lockBadge.textContent = `🔒 별 ${viewStage.minStars}개에 완공! (${remain}개 남음 · 미리보기)`;
-    }
+  const tapBtn = $('#btn-castle-zoom-tap');
+  if (tapBtn) {
+    tapBtn.textContent = isOwner ? '✨ 반짝!' : '🔨 뚝딱!';
   }
 
   $('#castle-zoom-badge').textContent = viewStage.badge;
-  $('#castle-zoom-name').textContent = viewStage.name;
-  $('#castle-zoom-desc').textContent = viewStage.desc;
+  const rankChip = $('#castle-zoom-rank-chip');
+  if (rankChip) {
+    rankChip.textContent = `${viewStage.rankEmoji} 신분: ${viewStage.rankName}`;
+  }
+  $('#castle-zoom-name').textContent = isOwner
+    ? `${state.config.childName} · ${viewStage.rankName}`
+    : viewStage.name;
+  $('#castle-zoom-desc').textContent = isOwner ? viewStage.rankDesc : viewStage.desc;
 
   const statusEl = $('#castle-zoom-status');
   if (statusEl) {
-    statusEl.classList.toggle('is-locked', !isUnlocked);
-    if (isUnlocked && viewStage.level === currentStage.level) {
-      statusEl.textContent = '✨ 지금 지어지고 있는 나의 성!';
-    } else if (isUnlocked) {
-      statusEl.textContent = '✅ 건설 완료된 단계!';
+    statusEl.classList.remove('is-locked');
+    if (viewStage.level === currentStage.level) {
+      statusEl.textContent = isOwner
+        ? `✨ 현재 ${state.config.childName}의 신분이에요!`
+        : '✨ 지금 지어지고 있는 나의 성!';
     } else {
-      statusEl.textContent = `⭐ ${remain}개 더 모으면 완공돼요!`;
+      statusEl.textContent = '✅ 달성 완료한 단계!';
     }
   }
 
@@ -1085,15 +1112,26 @@ function renderCastleZoom() {
   $('#castle-zoom-progress-fill').style.width = `${pct}%`;
   $('#castle-zoom-progress-text').textContent = `현재 모은 별 ⭐ ${state.totalStarsEarned}개 / 목표 ${goalStars}개`;
 
+  // 5-stage gallery: unlocked stages show real thumbnails; locked stages show sealed 🔒 ? mystery boxes (NO image preview!)
   const stagesEl = $('#castle-zoom-stages');
   if (stagesEl) {
     stagesEl.innerHTML = CASTLE_STAGES.map((st) => {
-      const unlocked = state.totalStarsEarned >= st.minStars;
+      const unlocked = st.level <= currentStage.level;
+      if (!unlocked) {
+        return `
+          <button type="button" class="castle-stage-thumb is-locked-secret" data-zoom-locked="${st.minStars}" data-zoom-level="${st.level}" aria-label="${st.level}단계 잠김 (별 ${st.minStars}개 필요)">
+            <div class="castle-secret-box" aria-hidden="true">🔒</div>
+            <span>⭐ ${st.minStars}개</span>
+          </button>
+        `;
+      }
       const selected = st.level === viewStage.level;
+      const thumbSrc = isOwner ? st.ownerImage : st.image;
+      const thumbLabel = isOwner ? st.rankShort : st.shortLabel;
       return `
-        <button type="button" class="castle-stage-thumb ${selected ? 'is-selected' : ''} ${unlocked ? '' : 'is-locked'}" data-zoom-stage="${st.level}" aria-label="${st.level}단계 ${escapeHtml(st.shortLabel)} 보기">
-          <img src="${st.image}" alt="${escapeHtml(st.shortLabel)}" />
-          <span>${unlocked ? '' : '🔒 '}${st.level}단계</span>
+        <button type="button" class="castle-stage-thumb ${selected ? 'is-selected' : ''}" data-zoom-stage="${st.level}" aria-label="${st.level}단계 ${escapeHtml(thumbLabel)} 보기">
+          <img src="${thumbSrc}" alt="${escapeHtml(thumbLabel)}" />
+          <span>${st.level}단계</span>
         </button>
       `;
     }).join('');
@@ -1102,9 +1140,11 @@ function renderCastleZoom() {
   applyCastleZoomTransform();
 }
 
-function openCastleZoom(stageLevel = null) {
+function openCastleZoom(stageLevel = null, mode = 'castle') {
   const current = getCastleStage(state.totalStarsEarned);
-  castleZoomStageLevel = stageLevel || current.level;
+  const requested = stageLevel || current.level;
+  castleZoomStageLevel = Math.min(requested, current.level);
+  castleZoomMode = mode === 'owner' ? 'owner' : 'castle';
   resetCastleZoom();
   renderCastleZoom();
   sound.playPop();
@@ -1124,7 +1164,13 @@ function triggerCastleZoomTap() {
   const cy = rect.top + rect.height / 2;
   confetti.burst(28, cx, cy);
   spawnRippleRing(cx, cy, 'gold');
-  spawnFloatPopup('🔨 뚝딱뚝딱!', cx, rect.top + 48, 'gold');
+  const stage = getCastleStage(state.totalStarsEarned);
+  spawnFloatPopup(
+    castleZoomMode === 'owner' ? `${stage.rankEmoji} ${stage.rankName} 파이팅!` : '🔨 뚝딱뚝딱!',
+    cx,
+    rect.top + 48,
+    'gold'
+  );
 }
 
 function handleBuyShopItem(itemId) {
@@ -1539,12 +1585,30 @@ function bindEvents() {
   });
 
   $('#btn-tap-pet').addEventListener('click', handleTapPet);
-  $('#btn-tap-pet').addEventListener('dblclick', () => openCastleZoom());
-  $('#btn-open-castle-zoom')?.addEventListener('click', () => openCastleZoom());
+  $('#btn-tap-pet').addEventListener('dblclick', () => openCastleZoom(null, 'castle'));
+  $('#btn-open-castle-zoom')?.addEventListener('click', () => openCastleZoom(null, 'castle'));
+  $('#btn-open-owner-zoom')?.addEventListener('click', () => openCastleZoom(null, 'owner'));
   $('#castle-steps')?.addEventListener('click', (e) => {
+    const lockedBtn = e.target.closest('[data-castle-locked]');
+    if (lockedBtn) {
+      sound.playPop();
+      const need = lockedBtn.dataset.castleLocked;
+      const lvl = lockedBtn.dataset.castleLevel;
+      showToast(`🔒 비밀이에요! 별 ${need}개를 모으면 ${lvl}단계 성과 새 신분이 공개돼요!`);
+      return;
+    }
     const stepBtn = e.target.closest('[data-castle-stage]');
     if (!stepBtn) return;
-    openCastleZoom(Number(stepBtn.dataset.castleStage));
+    openCastleZoom(Number(stepBtn.dataset.castleStage), 'castle');
+  });
+
+  $$('[data-zoom-mode]').forEach((tab) => {
+    tab.addEventListener('click', () => {
+      castleZoomMode = tab.dataset.zoomMode === 'owner' ? 'owner' : 'castle';
+      sound.playPop();
+      resetCastleZoom();
+      renderCastleZoom();
+    });
   });
 
   $('#btn-castle-zoom-in')?.addEventListener('click', () => {
@@ -1561,6 +1625,14 @@ function bindEvents() {
   });
   $('#btn-castle-zoom-tap')?.addEventListener('click', triggerCastleZoomTap);
   $('#castle-zoom-stages')?.addEventListener('click', (e) => {
+    const lockedBtn = e.target.closest('[data-zoom-locked]');
+    if (lockedBtn) {
+      sound.playPop();
+      const need = lockedBtn.dataset.zoomLocked;
+      const lvl = lockedBtn.dataset.zoomLevel;
+      showToast(`🔒 미리볼 수 없어요! 별 ${need}개를 모으면 ${lvl}단계가 열려요!`);
+      return;
+    }
     const thumb = e.target.closest('[data-zoom-stage]');
     if (!thumb) return;
     castleZoomStageLevel = Number(thumb.dataset.zoomStage);
