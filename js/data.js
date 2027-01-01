@@ -161,15 +161,73 @@ const TEMPLATE_WEEKEND = [
 export const WEEKDAY_ORDER = ['1', '2', '3', '4', '5', '6', '0'];
 export const WEEKDAY_KO = ['일', '월', '화', '수', '목', '금', '토'];
 
+// Curated emoji dropdown catalogs for Parent Admin (zero typing required!)
+export const ROUTINE_EMOJIS = [
+  { emoji: '✏️', label: '✏️ 공부' },
+  { emoji: '🔢', label: '🔢 연산·수학' },
+  { emoji: '📝', label: '📝 국어·받아쓰기' },
+  { emoji: '🔤', label: '🔤 영어' },
+  { emoji: '📚', label: '📚 독서' },
+  { emoji: '🖍️', label: '🖍️ 그림일기' },
+  { emoji: '🔍', label: '🔍 복습' },
+  { emoji: '🎹', label: '🎹 피아노' },
+  { emoji: '🥋', label: '🥋 태권도' },
+  { emoji: '🎨', label: '🎨 미술' },
+  { emoji: '🏊', label: '🏊 수영·줄넘기' },
+  { emoji: '⚽', label: '⚽ 축구·체육' },
+  { emoji: '🎻', label: '🎻 악기·음악' },
+  { emoji: '🤖', label: '🤖 코딩·과학' },
+  { emoji: '🛏️', label: '🛏️ 기상·이불정리' },
+  { emoji: '🪥', label: '🪥 양치·세수' },
+  { emoji: '🍙', label: '🍙 식사' },
+  { emoji: '🍎', label: '🍎 간식' },
+  { emoji: '🎒', label: '🎒 책상정리·준비' },
+  { emoji: '🛁', label: '🛁 씻기' },
+  { emoji: '🌙', label: '🌙 9시 취침' },
+  { emoji: '🌳', label: '🌳 야외·가족활동' },
+  { emoji: '🧩', label: '🧩 보드게임·놀이' },
+  { emoji: '⭐', label: '⭐ 특별 할 일' },
+];
+
+export const BONUS_EMOJIS = [
+  { emoji: '🪑', label: '🪑 바른 자세' },
+  { emoji: '✏️', label: '✏️ 글씨 쓰기' },
+  { emoji: '👟', label: '👟 신발·정리' },
+  { emoji: '💧', label: '💧 물 마시기' },
+  { emoji: '💛', label: '💛 고운 말' },
+  { emoji: '😊', label: '😊 웃으며 인사' },
+  { emoji: '🧹', label: '🧹 방 청소' },
+  { emoji: '🥦', label: '🥦 골고루 먹기' },
+  { emoji: '⏰', label: '⏰ 시간 약속' },
+  { emoji: '🤝', label: '🤝 가족 돕기' },
+  { emoji: '📖', label: '📖 책 더 읽기' },
+  { emoji: '🌟', label: '🌟 반짝 미션' },
+];
+
+export const SHOP_EMOJIS = [
+  { emoji: '🍪', label: '🍪 간식' },
+  { emoji: '🍦', label: '🍦 아이스크림' },
+  { emoji: '💵', label: '💵 용돈' },
+  { emoji: '📚', label: '📚 서점 책' },
+  { emoji: '🎬', label: '🎬 영화·팝콘' },
+  { emoji: '🎁', label: '🎁 보물 선물' },
+  { emoji: '🧸', label: '🧸 장난감' },
+  { emoji: '🎮', label: '🎮 게임 시간' },
+  { emoji: '🍕', label: '🍕 외식·피자' },
+  { emoji: '🎢', label: '🎢 나들이' },
+  { emoji: '🎨', label: '🎨 만들기 키트' },
+  { emoji: '⭐', label: '⭐ 특별 쿠폰' },
+];
+
 export const DEFAULT_CONFIG = {
-  childName: '지우',
+  childName: '한서준',
   vacationTitle: '별빛 성 만들기 루틴',
   seasonBadge: '❄️ 2027 겨울방학',
   ddayLabel: '🏫 개학',
   ddayDate: '2027-02-01',
   goalStars: 20,
   cheerAuthor: '엄마·아빠의 응원',
-  cheerMessage: '오늘도 스스로 책상에 앉은 우리 지우 최고! 별을 모아 멋진 황금 성을 세워 보자 🏰✨',
+  cheerMessage: '오늘도 스스로 책상에 앉은 우리 서준이 최고! 별을 모아 멋진 황금 성을 세워 보자 🏰✨',
   parentPin: '1234',
   requireParentPin: true,
   soundMuted: false,

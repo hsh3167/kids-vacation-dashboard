@@ -30,7 +30,7 @@
             <span class="season-tag" id="hdr-season-tag">❄️ 2027 겨울방학</span>
             <span class="dday-tag" id="hdr-dday-tag">🏫 개학 D-31</span>
           </div>
-          <h1 class="brand-title" id="hdr-title">지우의 겨울방학 학습 루틴</h1>
+          <h1 class="brand-title" id="hdr-title">한서준의 별빛 성 만들기 루틴</h1>
         </div>
       </div>
 
@@ -110,6 +110,12 @@
               <div class="pet-stage">
                 <button type="button" class="castle-diorama-btn" id="btn-tap-pet" aria-label="별빛 성 뚝딱뚝딱 응원하기">
                   <img src="./assets/castle-lv1.webp" alt="별빛 성" class="castle-diorama-img" id="pet-image" />
+                  <div class="castle-motes" aria-hidden="true">
+                    <span class="castle-mote">✨</span>
+                    <span class="castle-mote">⭐</span>
+                    <span class="castle-mote">✨</span>
+                    <span class="castle-mote">🌟</span>
+                  </div>
                 </button>
                 <div class="pet-speech" id="pet-speech">
                   뚝딱뚝딱! 오늘 공부부터 시작해서 첫 돌을 올려 보자! 🧱
@@ -189,7 +195,7 @@
               <div class="cheer-banner__icon">💌</div>
               <div class="cheer-banner__text">
                 <span class="cheer-banner__author" id="cheer-author">엄마·아빠의 응원</span>
-                <p class="cheer-banner__msg" id="cheer-msg">오늘도 스스로 책상에 앉은 우리 지우 최고! 오전 공부부터 하나씩 눌러 보자 🌟</p>
+                <p class="cheer-banner__msg" id="cheer-msg">오늘도 스스로 책상에 앉은 우리 서준이 최고! 별을 모아 멋진 황금 성을 세워 보자 🏰✨</p>
               </div>
               <button type="button" class="cheer-banner__btn" id="btn-cheer-hug">💖 힘내기!</button>
             </div>
@@ -595,7 +601,7 @@
                 <option value="afternoon">🌤️ 오후</option>
                 <option value="evening">🌙 저녁</option>
               </select>
-              <input type="text" id="adm-new-emoji" value="✏️" maxlength="4" class="input-emoji" />
+              <select id="adm-new-emoji" class="emoji-select" aria-label="할 일 아이콘 선택"></select>
               <input type="text" id="adm-new-time" placeholder="예: 10:00" class="input-time" />
               <input type="text" id="adm-new-title" placeholder="할 일 내용 입력" class="input-grow" />
               <label class="check-inline"><input type="checkbox" id="adm-new-timer" /> 15분 타이머</label>
@@ -610,7 +616,7 @@
           <div class="admin-list" id="adm-bonus-list"></div>
           <div class="add-item-box">
             <div class="add-item-row">
-              <input type="text" id="adm-bonus-emoji" value="🌟" maxlength="4" class="input-emoji" />
+              <select id="adm-bonus-emoji" class="emoji-select" aria-label="보너스 아이콘 선택"></select>
               <input type="text" id="adm-bonus-title" placeholder="새 보너스 미션 (예: 물 3컵 마시기)" class="input-grow" />
               <button type="button" class="btn-mini btn-mini--primary" id="btn-add-bonus">추가</button>
             </div>
@@ -620,7 +626,7 @@
           <div class="admin-list" id="adm-shop-list"></div>
           <div class="add-item-box">
             <div class="add-item-row">
-              <input type="text" id="adm-shop-emoji" value="🍦" maxlength="4" class="input-emoji" />
+              <select id="adm-shop-emoji" class="emoji-select" aria-label="상점 아이콘 선택"></select>
               <input type="text" id="adm-shop-title" placeholder="교환권 이름 (예: 아이스크림 1개)" class="input-grow" />
               <input type="number" id="adm-shop-cost" value="3" min="1" max="50" class="input-num" />
               <button type="button" class="btn-mini btn-mini--primary" id="btn-add-shop">추가</button>

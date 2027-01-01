@@ -179,7 +179,7 @@ export async function pushBoardStateToCloud(stateObj) {
     throw new Error('저장 데이터 크기가 제한(145KB)을 초과했습니다.');
   }
 
-  const childName = String(stateObj?.config?.childName || '지우').slice(0, 30);
+  const childName = String(stateObj?.config?.childName || '한서준').slice(0, 30);
   const vacationTitle = String(stateObj?.config?.vacationTitle || '겨울방학 학습 루틴').slice(0, 60);
   const totalStarsEarned = Math.min(10000, Math.max(0, Number(stateObj?.totalStarsEarned) || 0));
   const availableStars = Math.min(10000, Math.max(0, Number(stateObj?.availableStars) || 0));

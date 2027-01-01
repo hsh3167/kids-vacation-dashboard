@@ -1,5 +1,9 @@
 /**
- * Lightweight high-FPS confetti & floating celebration particle engine.
+ * High-FPS Canvas Motion Graphics Engine:
+ * - Multi-shape confetti & 4-point twinkling sparkles
+ * - Multi-wave fireworks burst
+ * - Flying Golden Star / Brick Arc Orb that launches from a checked card into the 3D Castle!
+ * - Shockwave ripple ring at tap point
  */
 const COLORS = ['#F59E0B', '#38BDF8', '#34D399', '#FB7185', '#A78BFA', '#FBBF24', '#F97316'];
 
@@ -30,20 +34,21 @@ class ConfettiEngine {
 
     for (let i = 0; i < count; i++) {
       const angle = Math.random() * Math.PI * 2;
-      const speed = 3 + Math.random() * 9.5;
+      const speed = 3.5 + Math.random() * 10.5;
+      const rShape = Math.random();
       this.particles.push({
-        x: originX + (Math.random() - 0.5) * 60,
-        y: originY + (Math.random() - 0.5) * 40,
+        x: originX + (Math.random() - 0.5) * 44,
+        y: originY + (Math.random() - 0.5) * 32,
         vx: Math.cos(angle) * speed,
-        vy: Math.sin(angle) * speed - 4.5,
-        size: 6 + Math.random() * 7,
+        vy: Math.sin(angle) * speed - 4.8,
+        size: 6 + Math.random() * 7.5,
         color: COLORS[Math.floor(Math.random() * COLORS.length)],
         rotation: Math.random() * 360,
-        vRot: (Math.random() - 0.5) * 14,
-        shape: Math.random() > 0.35 ? 'rect' : 'star',
+        vRot: (Math.random() - 0.5) * 16,
+        shape: rShape > 0.62 ? 'sparkle' : rShape > 0.32 ? 'star' : 'rect',
         alpha: 1,
-        gravity: 0.24 + Math.random() * 0.08,
-        drag: 0.985,
+        gravity: 0.22 + Math.random() * 0.08,
+        drag: 0.982,
       });
     }
 
@@ -52,25 +57,35 @@ class ConfettiEngine {
     }
   }
 
-  shower(count = 120) {
+  fireworks() {
+    const w = window.innerWidth;
+    const h = window.innerHeight;
+    this.burst(70, w * 0.28, h * 0.34);
+    setTimeout(() => this.burst(75, w * 0.72, h * 0.3), 180);
+    setTimeout(() => this.burst(90, w * 0.5, h * 0.24), 360);
+  }
+
+  shower(count = 135) {
     this._ensureCanvas();
     if (!this.ctx) return;
     for (let i = 0; i < count; i++) {
+      const rShape = Math.random();
       this.particles.push({
         x: Math.random() * window.innerWidth,
-        y: -20 - Math.random() * 140,
-        vx: (Math.random() - 0.5) * 3.5,
-        vy: 3 + Math.random() * 4.5,
-        size: 7 + Math.random() * 7,
+        y: -20 - Math.random() * 180,
+        vx: (Math.random() - 0.5) * 3.8,
+        vy: 3.2 + Math.random() * 4.8,
+        size: 7 + Math.random() * 7.5,
         color: COLORS[Math.floor(Math.random() * COLORS.length)],
         rotation: Math.random() * 360,
         vRot: (Math.random() - 0.5) * 12,
-        shape: Math.random() > 0.3 ? 'rect' : 'star',
+        shape: rShape > 0.65 ? 'sparkle' : rShape > 0.32 ? 'star' : 'rect',
         alpha: 1,
-        gravity: 0.1,
+        gravity: 0.095,
         drag: 0.992,
       });
     }
+    this.fireworks();
     if (!this.rafId) {
       this._loop();
     }
@@ -85,6 +100,17 @@ class ConfettiEngine {
       if (i === 0) ctx.moveTo(x, y);
       else ctx.lineTo(x, y);
     }
+    ctx.closePath();
+    ctx.fill();
+  }
+
+  _drawSparkle(ctx, r) {
+    ctx.beginPath();
+    ctx.moveTo(0, -r);
+    ctx.quadraticCurveTo(0, 0, r, 0);
+    ctx.quadraticCurveTo(0, 0, 0, r);
+    ctx.quadraticCurveTo(0, 0, -r, 0);
+    ctx.quadraticCurveTo(0, 0, 0, -r);
     ctx.closePath();
     ctx.fill();
   }
@@ -114,8 +140,10 @@ class ConfettiEngine {
       this.ctx.translate(p.x, p.y);
       this.ctx.rotate((p.rotation * Math.PI) / 180);
       this.ctx.fillStyle = p.color;
-      if (p.shape === 'star') {
-        this._drawStar(this.ctx, p.size * 0.7);
+      if (p.shape === 'sparkle') {
+        this._drawSparkle(this.ctx, p.size * 0.85);
+      } else if (p.shape === 'star') {
+        this._drawStar(this.ctx, p.size * 0.72);
       } else {
         this.ctx.fillRect(-p.size / 2, -p.size * 0.32, p.size, p.size * 0.64);
       }
@@ -134,7 +162,7 @@ class ConfettiEngine {
 export const confetti = new ConfettiEngine();
 
 /**
- * Floating "+15 XP ✨" popup near tapped element.
+ * Floating "+COMBO / 🧱 벽돌 하나 뚝딱!" popup near tapped element.
  */
 export function spawnFloatPopup(text, x, y, tone = 'gold') {
   const el = document.createElement('div');
@@ -143,5 +171,69 @@ export function spawnFloatPopup(text, x, y, tone = 'gold') {
   el.style.left = `${x}px`;
   el.style.top = `${y}px`;
   document.body.appendChild(el);
-  setTimeout(() => el.remove(), 950);
+  setTimeout(() => el.remove(), 980);
+}
+
+/**
+ * Expanding radial shockwave ripple ring at tap coordinates.
+ */
+export function spawnRippleRing(x, y, tone = 'mint') {
+  const ring = document.createElement('div');
+  ring.className = `fx-ripple fx-ripple--${tone}`;
+  ring.style.left = `${x}px`;
+  ring.style.top = `${y}px`;
+  document.body.appendChild(ring);
+  setTimeout(() => ring.remove(), 620);
+}
+
+/**
+ * Launches a glowing orb (⭐ or 🧱) along a smooth parabolic curve
+ * from (startX, startY) directly into targetEl (the 3D Castle diorama!),
+ * triggering a celebratory impact sparkle + bounce on arrival!
+ */
+export function launchFlyingOrb(startX, startY, targetEl, symbol = '⭐', onArrive = null) {
+  if (!targetEl) return;
+  const rect = targetEl.getBoundingClientRect();
+  if (rect.width === 0 || rect.height === 0) return;
+
+  const endX = rect.left + rect.width / 2;
+  const endY = rect.top + rect.height / 2;
+  const ctrlX = (startX + endX) / 2;
+  const ctrlY = Math.min(startY, endY) - 110;
+
+  const orb = document.createElement('div');
+  orb.className = 'fx-flying-orb';
+  orb.textContent = symbol;
+  orb.style.left = `${startX}px`;
+  orb.style.top = `${startY}px`;
+  document.body.appendChild(orb);
+
+  const duration = 560;
+  const t0 = performance.now();
+
+  function step(now) {
+    const rawT = Math.min(1, (now - t0) / duration);
+    // Cubic ease-in-out
+    const t = rawT < 0.5 ? 2 * rawT * rawT : 1 - Math.pow(-2 * rawT + 2, 2) / 2;
+    const inv = 1 - t;
+    const x = inv * inv * startX + 2 * inv * t * ctrlX + t * t * endX;
+    const y = inv * inv * startY + 2 * inv * t * ctrlY + t * t * endY;
+    const scale = 1 + Math.sin(rawT * Math.PI) * 0.55;
+    const rot = rawT * 360;
+
+    orb.style.left = `${x}px`;
+    orb.style.top = `${y}px`;
+    orb.style.transform = `translate(-50%, -50%) scale(${scale}) rotate(${rot}deg)`;
+
+    if (rawT < 1) {
+      requestAnimationFrame(step);
+    } else {
+      orb.remove();
+      spawnRippleRing(endX, endY, 'gold');
+      confetti.burst(22, endX, endY);
+      if (onArrive) onArrive();
+    }
+  }
+
+  requestAnimationFrame(step);
 }

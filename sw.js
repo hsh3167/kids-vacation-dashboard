@@ -1,4 +1,4 @@
-const CACHE_NAME = 'starlight-vacation-v5';
+const CACHE_NAME = 'starlight-vacation-v6';
 const ASSETS = [
   './',
   './index.html',

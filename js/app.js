@@ -6,13 +6,16 @@ import {
   DEFAULT_CONFIG,
   WEEKDAY_KO,
   WEEKDAY_ORDER,
+  ROUTINE_EMOJIS,
+  BONUS_EMOJIS,
+  SHOP_EMOJIS,
   createInitialState,
   getCastleStage,
   formatDateKey,
   parseDateKey,
 } from './data.js';
 import { sound } from './sound.js';
-import { confetti, spawnFloatPopup } from './confetti.js';
+import { confetti, spawnFloatPopup, spawnRippleRing, launchFlyingOrb } from './confetti.js';
 import {
   initFirebaseSync,
   signInWithGoogleForSync,
@@ -31,7 +34,15 @@ function mergeWithDefaults(parsed) {
   const base = createInitialState();
   if (!parsed || typeof parsed !== 'object') return base;
 
-  const pCfg = parsed.config || {};
+  const pCfg = { ...(parsed.config || {}) };
+  // Upgrade old placeholder name '지우' -> '한서준' automatically while preserving any custom edit
+  if (pCfg.childName === '지우') {
+    pCfg.childName = '한서준';
+  }
+  if (typeof pCfg.cheerMessage === 'string' && pCfg.cheerMessage.includes('우리 지우')) {
+    pCfg.cheerMessage = pCfg.cheerMessage.replaceAll('우리 지우', '우리 서준이');
+  }
+
   const weekdaySchedules = { ...base.config.weekdaySchedules };
   const weekdayMeta = { ...base.config.weekdayMeta };
 
@@ -42,7 +53,6 @@ function mergeWithDefaults(parsed) {
       }
     }
   } else if (pCfg.schedules) {
-    // Seamless migration from legacy 3-group schedules (mwf/tth/weekend) to 7 individual weekdays
     const map = pCfg.dayTypeMap || { 0: 'weekend', 1: 'mwf', 2: 'tth', 3: 'mwf', 4: 'tth', 5: 'mwf', 6: 'weekend' };
     for (const k of WEEKDAY_ORDER) {
       const legacyType = map[Number(k)] || 'mwf';
@@ -736,6 +746,14 @@ function updateClockAndAlarms() {
 // Game Interactions (Simple, Tactile, Instant Joy)
 // ============================================================================
 
+function triggerCastleImpact() {
+  const castleBtn = $('#btn-tap-pet');
+  if (!castleBtn) return;
+  castleBtn.classList.remove('is-impact');
+  void castleBtn.offsetWidth;
+  castleBtn.classList.add('is-impact');
+}
+
 function handleToggleMission(missionId, clickEvent) {
   const { items } = getScheduleForDate(selectedDateKey);
   const item = items.find((it) => it.id === missionId);
@@ -764,6 +782,9 @@ function handleToggleMission(missionId, clickEvent) {
       lastCheckTs = now;
 
       sound.playCheck(comboCount);
+      spawnRippleRing(x, y, comboCount >= 2 ? 'gold' : 'mint');
+      launchFlyingOrb(x, y, $('#btn-tap-pet'), comboCount >= 2 ? '⭐' : '🧱', triggerCastleImpact);
+
       const popText = comboCount >= 2 ? `🔥 ${comboCount} COMBO! 최고!` : '🧱 벽돌 하나 뚝딱!';
       spawnFloatPopup(popText, x, y, comboCount >= 2 ? 'gold' : 'mint');
 
@@ -771,7 +792,7 @@ function handleToggleMission(missionId, clickEvent) {
       if (blockItems.every((it) => rec.checkedIds.includes(it.id)) && !rec.clearedBlocks.includes(item.block)) {
         rec.clearedBlocks.push(item.block);
         sound.playBlockClear();
-        confetti.burst(55, x, y);
+        confetti.burst(65, x, y);
         const names = { morning: '오전 공부', afternoon: '오후 할 일', evening: '저녁 루틴' };
         renderPetCard(`우와!! ${names[item.block]}를 다 끝냈어!! 성이 더 튼튼해졌어! 🏰🎉`);
         showToast(`🎉 ${names[item.block]} 모두 완료!`);
@@ -782,6 +803,7 @@ function handleToggleMission(missionId, clickEvent) {
       // Re-checking a previously unchecked item: gentle pop only, zero combo abuse
       comboCount = 0;
       sound.playPop();
+      spawnRippleRing(x, y, 'mint');
       spawnFloatPopup('다시 완료 ✓', x, y, 'mint');
     }
   }
@@ -801,6 +823,8 @@ function handleToggleBonus(bonusId, clickEvent) {
     sound.playCheck(3);
     const x = clickEvent?.clientX || window.innerWidth / 2;
     const y = clickEvent?.clientY || window.innerHeight / 2;
+    spawnRippleRing(x, y, 'gold');
+    launchFlyingOrb(x, y, $('#btn-tap-pet'), '✨', triggerCastleImpact);
     spawnFloatPopup('반짝! ✨', x, y, 'gold');
 
     const bonusList = state.config.bonusMissions;
@@ -1118,6 +1142,41 @@ function handlePinKey(key) {
   }
 }
 
+function buildEmojiOptions(catalog, selectedEmoji) {
+  const hasSelected = selectedEmoji && catalog.some((item) => item.emoji === selectedEmoji);
+  const items = hasSelected
+    ? catalog
+    : selectedEmoji
+    ? [{ emoji: selectedEmoji, label: `${selectedEmoji} 현재 아이콘` }, ...catalog]
+    : catalog;
+  return items
+    .map(
+      (item) =>
+        `<option value="${escapeHtml(item.emoji)}"${
+          item.emoji === selectedEmoji ? ' selected' : ''
+        }>${escapeHtml(item.label)}</option>`
+    )
+    .join('');
+}
+
+function populateAdminEmojiSelects() {
+  const routineSel = $('#adm-new-emoji');
+  if (routineSel) {
+    const cur = routineSel.value || ROUTINE_EMOJIS[0].emoji;
+    routineSel.innerHTML = buildEmojiOptions(ROUTINE_EMOJIS, cur);
+  }
+  const bonusSel = $('#adm-bonus-emoji');
+  if (bonusSel) {
+    const cur = bonusSel.value || BONUS_EMOJIS[BONUS_EMOJIS.length - 1].emoji;
+    bonusSel.innerHTML = buildEmojiOptions(BONUS_EMOJIS, cur);
+  }
+  const shopSel = $('#adm-shop-emoji');
+  if (shopSel) {
+    const cur = shopSel.value || SHOP_EMOJIS[5].emoji;
+    shopSel.innerHTML = buildEmojiOptions(SHOP_EMOJIS, cur);
+  }
+}
+
 function openAdminPanel() {
   const cfg = state.config;
   $('#adm-child-name').value = cfg.childName;
@@ -1138,6 +1197,7 @@ function openAdminPanel() {
   $('#adm-require-pin').checked = cfg.requireParentPin;
   $('#adm-voice-alarm').checked = cfg.voiceAlarmEnabled;
 
+  populateAdminEmojiSelects();
   renderAdminRoutines();
   renderAdminRewards();
   openModal('modal-admin');
@@ -1172,7 +1232,9 @@ function renderAdminRewards() {
     .map(
       (b, idx) => `
       <div class="admin-row">
-        <input type="text" value="${escapeHtml(b.emoji)}" class="input-emoji" data-bonus-edit-emoji="${idx}" />
+        <select class="emoji-select emoji-select--compact" data-bonus-edit-emoji="${idx}" aria-label="보너스 아이콘 선택">
+          ${buildEmojiOptions(BONUS_EMOJIS, b.emoji)}
+        </select>
         <input type="text" value="${escapeHtml(b.title)}" class="input-grow" data-bonus-edit-title="${idx}" />
         <button type="button" class="btn-mini btn-mini--danger" data-del-bonus="${idx}">삭제</button>
       </div>
@@ -1507,8 +1569,8 @@ function bindEvents() {
       return;
     }
     const cfg = state.config;
-    cfg.childName = $('#adm-child-name').value.trim() || '지우';
-    cfg.vacationTitle = $('#adm-vacation-title').value.trim() || '겨울방학 학습 루틴';
+    cfg.childName = $('#adm-child-name').value.trim() || '한서준';
+    cfg.vacationTitle = $('#adm-vacation-title').value.trim() || '별빛 성 만들기 루틴';
     cfg.seasonBadge = $('#adm-season-badge').value.trim() || '❄️ 겨울방학';
     cfg.ddayLabel = $('#adm-dday-label').value.trim();
     cfg.ddayDate = $('#adm-dday-date').value;
