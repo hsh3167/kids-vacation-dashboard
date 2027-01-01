@@ -1,0 +1,627 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+  <meta name="theme-color" content="#FBF7EE" />
+  <meta name="mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="default" />
+  <meta name="description" content="9세 아이가 스스로 공부하고 루틴을 만드는 게임형 방학 학습 대시보드" />
+  <title>별빛 방학 학습 루틴 — 우리 아이 대시보드</title>
+  <link rel="manifest" href="./manifest.webmanifest" />
+  <link rel="icon" type="image/png" sizes="192x192" href="./assets/icon-192.png" />
+  <link rel="apple-touch-icon" href="./assets/icon-512.png" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Jua&family=Noto+Sans+KR:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="./css/styles.css" />
+</head>
+<body>
+  <canvas id="confetti-canvas" aria-hidden="true"></canvas>
+
+  <div class="app-shell" id="app-shell">
+    <!-- Clean, Uncluttered Top Bar -->
+    <header class="top-bar" role="banner">
+      <div class="top-bar__brand">
+        <img src="./assets/icon-192.png" alt="별빛 방학 루틴" class="brand-icon" />
+        <div class="brand-text">
+          <div class="brand-meta">
+            <span class="season-tag" id="hdr-season-tag">❄️ 2027 겨울방학</span>
+            <span class="dday-tag" id="hdr-dday-tag">🏫 개학 D-31</span>
+          </div>
+          <h1 class="brand-title" id="hdr-title">지우의 겨울방학 학습 루틴</h1>
+        </div>
+      </div>
+
+      <!-- 4 Big Clear Tabs: Today, Calendar, Star Shop, Sticker Gacha -->
+      <nav class="top-nav" aria-label="메인 메뉴">
+        <button type="button" class="nav-tab is-active" data-tab="today" id="nav-today">
+          <span class="nav-tab__icon">🏠</span>
+          <span class="nav-tab__label">오늘 할 일</span>
+        </button>
+        <button type="button" class="nav-tab" data-tab="calendar" id="nav-calendar">
+          <span class="nav-tab__icon">📅</span>
+          <span class="nav-tab__label">달력</span>
+        </button>
+        <button type="button" class="nav-tab" data-tab="shop" id="nav-shop">
+          <span class="nav-tab__icon">🎁</span>
+          <span class="nav-tab__label">별 상점</span>
+          <span class="nav-badge" id="nav-star-badge">0</span>
+        </button>
+        <button type="button" class="nav-tab" data-tab="stickers" id="nav-stickers">
+          <span class="nav-tab__icon">🎰</span>
+          <span class="nav-tab__label">스티커 뽑기</span>
+          <span class="nav-badge nav-badge--coral" id="nav-gacha-badge" hidden>1</span>
+        </button>
+      </nav>
+
+      <div class="top-actions">
+        <div class="live-clock" id="live-clock" title="현재 시각">
+          <span class="live-clock__time" id="clock-time">09:00</span>
+          <span class="live-clock__date" id="clock-date">1월 1일 (금)</span>
+        </div>
+        <button type="button" class="icon-btn icon-btn--rocket" id="btn-open-timer" title="집중 로켓 타이머">
+          <span>🚀</span>
+          <span class="icon-btn__text">타이머</span>
+        </button>
+        <button type="button" class="icon-btn" id="btn-toggle-sound" title="소리 켜기/끄기" aria-label="소리 켜기/끄기">
+          🔊
+        </button>
+        <button type="button" class="icon-btn icon-btn--fs" id="btn-toggle-fullscreen" title="전체화면" aria-label="전체화면">
+          ⛶
+        </button>
+        <button type="button" class="icon-btn icon-btn--parent" id="btn-open-parent" title="엄마·아빠 설정">
+          <span>⚙️</span>
+          <span class="icon-btn__text">엄마·아빠</span>
+        </button>
+      </div>
+    </header>
+
+    <!-- PWA Fullscreen Install Helper Banner (hidden automatically when launched as PWA) -->
+    <div class="install-banner" id="install-banner" hidden>
+      <div class="install-banner__content">
+        <span>📱</span>
+        <span><strong>갤럭시 탭 전체화면 앱</strong>으로 설치하면 주소창 없이 크고 깔끔하게 쓸 수 있어요!</span>
+      </div>
+      <div class="install-banner__actions">
+        <button type="button" class="btn-mini btn-mini--primary" id="btn-install-pwa">전체화면 앱 설치</button>
+        <button type="button" class="btn-mini btn-mini--ghost" id="btn-dismiss-install" aria-label="닫기">닫기</button>
+      </div>
+    </div>
+
+    <main class="main-stage">
+      <!-- TAB 1: TODAY STUDY & ROUTINE (Spacious 2-Column Galaxy Tab Landscape) -->
+      <section class="view-pane is-active" id="view-today" aria-label="오늘 할 일">
+        <div class="today-grid">
+          <!-- LEFT COLUMN: ONLY 2 Clean, Calm Cards -->
+          <aside class="today-sidebar">
+            <!-- Card 1: Evolving 3D Pet Companion + Single Star Counter -->
+            <article class="card pet-card" id="pet-card">
+              <div class="pet-card__top">
+                <span class="level-chip" id="pet-level-badge">1단계 · 별빛 알</span>
+                <span class="star-pill star-pill--gold">⭐ <strong id="stat-total-stars">0</strong> / <span id="stat-goal-stars">20</span>개</span>
+              </div>
+
+              <div class="pet-stage">
+                <button type="button" class="pet-avatar-btn" id="btn-tap-pet" aria-label="별빛 몽이 쓰다듬기">
+                  <img src="./assets/pet-lv1.webp" alt="별빛 몽이" class="pet-avatar-img" id="pet-image" />
+                  <span class="pet-sparkle-ring" aria-hidden="true"></span>
+                </button>
+                <div class="pet-speech" id="pet-speech">
+                  안녕! 오늘 공부부터 같이 시작해 볼까? ✏️
+                </div>
+              </div>
+
+              <div class="pet-info">
+                <div class="pet-info__row">
+                  <strong class="pet-name" id="pet-name">반짝 별빛 알</strong>
+                  <span class="pet-next-hint" id="pet-next-hint">진화까지 ⭐ 5개</span>
+                </div>
+                <div class="progress-track progress-track--gold">
+                  <div class="progress-fill progress-fill--gold" id="pet-evo-bar" style="width: 0%"></div>
+                </div>
+                <div class="pet-footer-stats">
+                  <span class="mini-stat">🔥 <strong id="stat-streak">0</strong>일 연속</span>
+                  <span class="mini-stat">✨ 쓸 별 <strong id="stat-avail-stars">0</strong></span>
+                  <button type="button" class="mini-ticket-btn" id="btn-quick-gacha">
+                    🎰 뽑기 <strong id="stat-gacha-pulls">1</strong>회
+                  </button>
+                </div>
+              </div>
+            </article>
+
+            <!-- Card 2: Weekly Stamp Board + Next Academy + Simple 2 Study Counters -->
+            <article class="card routine-summary-card">
+              <div class="card-head">
+                <h2 class="card-title">🏅 이번 주 도장판</h2>
+                <span class="stamps-summary" id="weekly-stamp-summary">0 / 7일</span>
+              </div>
+              <div class="weekly-stamps" id="weekly-stamps"></div>
+
+              <!-- Next Schedule Reminder -->
+              <div class="next-alarm-box" id="next-alarm-box">
+                <div class="next-alarm-box__icon">⏰</div>
+                <div class="next-alarm-box__body">
+                  <div class="next-alarm-box__label" id="next-alarm-label">다음 할 일</div>
+                  <div class="next-alarm-box__title" id="next-alarm-title">오늘 일정이 준비되었어요</div>
+                </div>
+                <button type="button" class="voice-btn" id="btn-speak-next" title="소리로 듣기">📢</button>
+              </div>
+
+              <!-- Simple 2 Study Counters -->
+              <div class="simple-trackers">
+                <div class="challenge-item">
+                  <div class="challenge-item__top">
+                    <span>📚 방학 독서</span>
+                    <strong id="book-count-label">0 / 20권</strong>
+                  </div>
+                  <div class="challenge-item__row">
+                    <div class="progress-track progress-track--mint">
+                      <div class="progress-fill progress-fill--mint" id="book-progress-bar" style="width: 0%"></div>
+                    </div>
+                    <button type="button" class="step-btn" id="btn-add-book">+1권</button>
+                  </div>
+                </div>
+                <div class="challenge-item">
+                  <div class="challenge-item__top">
+                    <span>🔢 매일 연산</span>
+                    <strong id="math-count-label">0 / 30쪽</strong>
+                  </div>
+                  <div class="challenge-item__row">
+                    <div class="progress-track progress-track--sky">
+                      <div class="progress-fill progress-fill--sky" id="math-progress-bar" style="width: 0%"></div>
+                    </div>
+                    <button type="button" class="step-btn step-btn--sky" id="btn-add-math">+2쪽</button>
+                  </div>
+                </div>
+              </div>
+            </article>
+          </aside>
+
+          <!-- RIGHT COLUMN: Cheer Banner + Big Readable Daily Checklist -->
+          <div class="today-main">
+            <div class="cheer-banner" id="cheer-banner">
+              <div class="cheer-banner__icon">💌</div>
+              <div class="cheer-banner__text">
+                <span class="cheer-banner__author" id="cheer-author">엄마·아빠의 응원</span>
+                <p class="cheer-banner__msg" id="cheer-msg">오늘도 스스로 책상에 앉은 우리 지우 최고! 오전 공부부터 하나씩 눌러 보자 🌟</p>
+              </div>
+              <button type="button" class="cheer-banner__btn" id="btn-cheer-hug">💖 힘내기!</button>
+            </div>
+
+            <article class="card missions-card">
+              <div class="missions-header">
+                <div class="selected-day-info">
+                  <div class="selected-day-row">
+                    <h2 class="selected-day-title" id="selected-day-title">1월 1일 (금)</h2>
+                    <span class="daytype-chip" id="main-daytype-chip">월·수·금</span>
+                    <span class="star-earned-badge" id="day-star-earned-badge" hidden>⭐ 오늘 별 획득!</span>
+                  </div>
+                  <p class="selected-day-sub" id="selected-day-summary">연산·국어·영어 · 피아노 · 태권도</p>
+                </div>
+                <div class="day-nav-controls">
+                  <button type="button" class="pill-btn" id="btn-prev-day" aria-label="어제">◀</button>
+                  <button type="button" class="pill-btn pill-btn--today" id="btn-go-today">오늘</button>
+                  <button type="button" class="pill-btn" id="btn-next-day" aria-label="내일">▶</button>
+                </div>
+              </div>
+
+              <!-- Quick Mon-Sun Selector -->
+              <div class="week-strip" id="week-strip" role="tablist" aria-label="요일 선택"></div>
+
+              <!-- Clean Big Progress Bar -->
+              <div class="daily-progress-box">
+                <div class="daily-progress-box__top">
+                  <span class="daily-progress-label">오늘 할 일 진행률</span>
+                  <span class="daily-progress-stat" id="daily-progress-stat">0 / 9 (0%)</span>
+                </div>
+                <div class="progress-track progress-track--lg">
+                  <div class="progress-fill progress-fill--rainbow" id="daily-progress-bar" style="width: 0%"></div>
+                </div>
+              </div>
+
+              <!-- 3 Airy Routine Blocks (Morning Study / Afternoon / Evening) -->
+              <div class="routine-sections" id="routine-sections"></div>
+
+              <!-- Sparkle Bonus Missions (Photo 2 & 3) -->
+              <div class="bonus-box" id="bonus-box">
+                <div class="bonus-box__head">
+                  <div class="bonus-box__title">✨ 반짝 보너스 미션</div>
+                  <span class="bonus-chip" id="bonus-chip">3개 다 하면 ⭐ +1 (0/3)</span>
+                </div>
+                <div class="bonus-grid" id="bonus-grid"></div>
+              </div>
+
+              <!-- Big Clear Parent Confirmation Button -->
+              <div class="missions-footer">
+                <button type="button" class="cta-btn cta-btn--gold" id="btn-claim-day-star">
+                  <span class="cta-btn__icon">👨‍👩‍👧</span>
+                  <span class="cta-btn__text" id="claim-btn-text">엄마·아빠 확인받고 오늘의 ⭐ 별 받기!</span>
+                </button>
+                <div class="missions-footer__sub">
+                  <button type="button" class="sub-action-btn sub-action-btn--ghost" id="btn-reset-day">↺ 초기화</button>
+                </div>
+              </div>
+            </article>
+          </div>
+        </div>
+      </section>
+
+      <!-- TAB 2: MONTHLY CALENDAR (Photo 1) -->
+      <section class="view-pane" id="view-calendar" aria-label="월간 방학 달력">
+        <article class="card calendar-card">
+          <div class="calendar-head">
+            <div class="calendar-head__left">
+              <button type="button" class="pill-btn" id="btn-cal-prev" aria-label="이전 달">◀</button>
+              <h2 class="calendar-month-title" id="cal-month-title">☃️ 2027년 1월</h2>
+              <button type="button" class="pill-btn" id="btn-cal-next" aria-label="다음 달">▶</button>
+            </div>
+            <div class="calendar-legend">
+              <span class="legend-pill legend-pill--sky">● 월·수·금</span>
+              <span class="legend-pill legend-pill--mint">● 화·목</span>
+              <span class="legend-pill legend-pill--coral">● 주말</span>
+              <span class="legend-pill legend-pill--gold">⭐ 별 도장</span>
+            </div>
+          </div>
+
+          <div class="calendar-weekdays">
+            <span class="is-sun">일</span>
+            <span>월</span>
+            <span>화</span>
+            <span>수</span>
+            <span>목</span>
+            <span>금</span>
+            <span class="is-sat">토</span>
+          </div>
+          <div class="calendar-grid" id="calendar-grid"></div>
+        </article>
+      </section>
+
+      <!-- TAB 3: STAR SHOP, MILESTONES & ACHIEVEMENT BADGES (Photo 1) -->
+      <section class="view-pane" id="view-shop" aria-label="별 상점과 배지">
+        <div class="shop-layout">
+          <!-- Milestone Progression Track -->
+          <article class="card milestone-card">
+            <div class="card-head">
+              <div>
+                <h2 class="card-title">🏆 한 달 완주 보상</h2>
+                <p class="card-sub">별을 써도 <strong>모은 총 별</strong>은 그대로 남아요!</p>
+              </div>
+              <div class="wallet-summary">
+                <div class="wallet-pill wallet-pill--total">모은 별 <strong>⭐ <span id="shop-total-stars">0</span> / <span id="shop-goal-stars">20</span></strong></div>
+                <div class="wallet-pill wallet-pill--avail">쓸 수 있는 별 <strong>✨ <span id="shop-avail-stars">0</span>개</strong></div>
+              </div>
+            </div>
+            <div class="progress-track progress-track--lg">
+              <div class="progress-fill progress-fill--gold" id="shop-milestone-bar" style="width: 0%"></div>
+            </div>
+            <div class="milestone-grid" id="milestone-grid"></div>
+          </article>
+
+          <!-- Redeemable Star Shop Items -->
+          <article class="card shop-items-card">
+            <div class="card-head">
+              <div>
+                <h2 class="card-title">🎁 별 상점 (별을 써서 바꿔요!)</h2>
+                <p class="card-sub" id="shop-stats-line">보너스 별 +0개 · 교환 0회</p>
+              </div>
+            </div>
+            <div class="shop-grid" id="shop-grid"></div>
+          </article>
+
+          <!-- Redeemed Coupons Wallet -->
+          <article class="card coupons-card">
+            <div class="card-head">
+              <h2 class="card-title">🎟️ 내 교환권 쿠폰함</h2>
+              <span class="card-sub">엄마·아빠에게 보여주고 쓰세요!</span>
+            </div>
+            <div class="coupons-list" id="coupons-list"></div>
+          </article>
+
+          <!-- Automatic Study Achievement Badges (Simple & Fun!) -->
+          <article class="card badge-shelf-card">
+            <div class="card-head">
+              <h2 class="card-title">🏅 모은 칭찬 배지</h2>
+              <span class="card-sub" id="badge-count-stat">0 / 8개 획득</span>
+            </div>
+            <div class="badge-grid" id="badge-grid"></div>
+          </article>
+        </div>
+      </section>
+
+      <!-- TAB 4: STICKER CAPSULE GACHA & 18-STICKER BOOK -->
+      <section class="view-pane" id="view-stickers" aria-label="스티커 뽑기">
+        <div class="stickers-layout">
+          <article class="card gacha-hero-card">
+            <div class="gacha-hero__left">
+              <span class="gacha-kicker">🎰 반짝 캡슐 뽑기</span>
+              <h2 class="gacha-title">별을 모을 때마다 캡슐 뽑기 1회 무료!</h2>
+              <p class="gacha-desc">오늘의 별이나 보너스 별을 받으면 뽑기 기회가 자동으로 생겨요. 18종의 학습 스티커를 모두 모아 전설 스티커를 찾아보세요!</p>
+              <div class="gacha-actions">
+                <button type="button" class="cta-btn cta-btn--coral" id="btn-pull-gacha">
+                  <span>🎰</span>
+                  <span>캡슐 돌리기! (<strong id="gacha-pull-count">1</strong>회 남음)</span>
+                </button>
+                <span class="gacha-collected-stat" id="gacha-collected-stat">모은 스티커 0 / 18종</span>
+              </div>
+            </div>
+            <div class="gacha-machine-visual" id="gacha-machine-visual" aria-hidden="true">
+              <div class="capsule-dome">
+                <span class="capsule cap-1">🌟</span>
+                <span class="capsule cap-2">🦖</span>
+                <span class="capsule cap-3">👑</span>
+                <span class="capsule cap-4">🚀</span>
+                <span class="capsule cap-5">🐉</span>
+              </div>
+              <div class="capsule-base">
+                <div class="capsule-knob"></div>
+              </div>
+            </div>
+          </article>
+
+          <article class="card sticker-book-card">
+            <div class="card-head">
+              <h2 class="card-title">📖 방학 스티커 도감</h2>
+              <div class="rarity-legend">
+                <span class="rarity-tag rarity-tag--common">일반</span>
+                <span class="rarity-tag rarity-tag--rare">레어</span>
+                <span class="rarity-tag rarity-tag--legend">전설</span>
+              </div>
+            </div>
+            <div class="sticker-grid" id="sticker-grid"></div>
+          </article>
+        </div>
+      </section>
+    </main>
+  </div>
+
+  <!-- MODAL 1: CELEBRATION MODAL (Photo 3) -->
+  <div class="modal-backdrop" id="modal-celebrate" hidden role="dialog" aria-modal="true" aria-labelledby="celebrate-title">
+    <div class="modal-card modal-card--celebrate">
+      <div class="celebrate-visual" id="celebrate-visual">✨</div>
+      <h3 class="celebrate-title" id="celebrate-title">보너스 미션 성공!</h3>
+      <p class="celebrate-body" id="celebrate-body">반짝 보너스 미션 3개를 모두 완료했어요!</p>
+      <div class="celebrate-reward-pill" id="celebrate-reward-pill">⭐ 보너스 별 +1개 획득!</div>
+      <button type="button" class="cta-btn cta-btn--gold" id="btn-close-celebrate">신난다! 확인</button>
+    </div>
+  </div>
+
+  <!-- MODAL 2: FOCUS ROCKET TIMER -->
+  <div class="modal-backdrop" id="modal-timer" hidden role="dialog" aria-modal="true" aria-labelledby="timer-modal-title">
+    <div class="modal-card modal-card--timer">
+      <div class="modal-head">
+        <h3 id="timer-modal-title">🚀 집중 로켓 타이머</h3>
+        <button type="button" class="modal-close" data-close-modal="modal-timer" aria-label="닫기">✕</button>
+      </div>
+      <p class="timer-mission-label" id="timer-mission-label">공부할 때 켜 두면 집중이 쏙쏙!</p>
+      <div class="timer-ring-wrap">
+        <svg class="timer-svg" viewBox="0 0 220 220">
+          <circle class="timer-track" cx="110" cy="110" r="94" />
+          <circle class="timer-progress" id="timer-progress-circle" cx="110" cy="110" r="94" />
+        </svg>
+        <div class="timer-center">
+          <div class="timer-rocket" id="timer-rocket">🚀</div>
+          <div class="timer-readout" id="timer-readout">15:00</div>
+          <div class="timer-status" id="timer-status">준비 완료!</div>
+        </div>
+      </div>
+      <div class="timer-presets">
+        <button type="button" class="preset-chip" data-minutes="10">10분</button>
+        <button type="button" class="preset-chip is-selected" data-minutes="15">15분</button>
+        <button type="button" class="preset-chip" data-minutes="20">20분</button>
+        <button type="button" class="preset-chip" data-minutes="30">30분</button>
+      </div>
+      <div class="timer-controls">
+        <button type="button" class="cta-btn cta-btn--mint" id="btn-timer-start">▶ 출발하기!</button>
+        <button type="button" class="sub-action-btn sub-action-btn--ghost" id="btn-timer-reset">↺ 초기화</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- MODAL 3: PARENT PIN MODAL -->
+  <div class="modal-backdrop" id="modal-pin" hidden role="dialog" aria-modal="true" aria-labelledby="pin-modal-title">
+    <div class="modal-card modal-card--pin">
+      <div class="modal-head">
+        <h3 id="pin-modal-title">👨‍👩‍👧 엄마·아빠 확인</h3>
+        <button type="button" class="modal-close" data-close-modal="modal-pin" aria-label="닫기">✕</button>
+      </div>
+      <p class="pin-desc" id="pin-modal-desc">비밀번호 4자리를 입력해 주세요. (기본: 1234)</p>
+      <div class="pin-dots" id="pin-dots">
+        <span class="pin-dot"></span>
+        <span class="pin-dot"></span>
+        <span class="pin-dot"></span>
+        <span class="pin-dot"></span>
+      </div>
+      <p class="pin-error" id="pin-error" hidden>비밀번호가 틀렸어요. 다시 입력해 주세요.</p>
+      <div class="pin-keypad" id="pin-keypad">
+        <button type="button" data-pin="1">1</button>
+        <button type="button" data-pin="2">2</button>
+        <button type="button" data-pin="3">3</button>
+        <button type="button" data-pin="4">4</button>
+        <button type="button" data-pin="5">5</button>
+        <button type="button" data-pin="6">6</button>
+        <button type="button" data-pin="7">7</button>
+        <button type="button" data-pin="8">8</button>
+        <button type="button" data-pin="9">9</button>
+        <button type="button" data-pin="clear" class="key-fn">지움</button>
+        <button type="button" data-pin="0">0</button>
+        <button type="button" data-pin="back" class="key-fn">⌫</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- MODAL 4: PARENT ADMIN PANEL -->
+  <div class="modal-backdrop" id="modal-admin" hidden role="dialog" aria-modal="true" aria-labelledby="admin-modal-title">
+    <div class="modal-card modal-card--admin">
+      <div class="modal-head">
+        <h3 id="admin-modal-title">⚙️ 엄마·아빠 설정</h3>
+        <button type="button" class="modal-close" data-close-modal="modal-admin" aria-label="닫기">✕</button>
+      </div>
+
+      <div class="admin-tabs">
+        <button type="button" class="admin-tab is-active" data-admin-tab="profile">기본 설정</button>
+        <button type="button" class="admin-tab" data-admin-tab="routines">할 일 편집</button>
+        <button type="button" class="admin-tab" data-admin-tab="rewards">상점·보너스</button>
+        <button type="button" class="admin-tab" data-admin-tab="data">별 조정·백업</button>
+      </div>
+
+      <div class="admin-body">
+        <!-- Admin Tab 1: Profile -->
+        <div class="admin-pane is-active" id="admin-pane-profile">
+          <div class="form-grid">
+            <label class="form-field">
+              <span>아이 이름</span>
+              <input type="text" id="adm-child-name" maxlength="12" />
+            </label>
+            <label class="form-field">
+              <span>대시보드 제목</span>
+              <input type="text" id="adm-vacation-title" maxlength="24" />
+            </label>
+            <label class="form-field">
+              <span>시즌 배지</span>
+              <input type="text" id="adm-season-badge" maxlength="20" />
+            </label>
+            <label class="form-field">
+              <span>D-Day 일정 이름</span>
+              <input type="text" id="adm-dday-label" maxlength="24" />
+            </label>
+            <label class="form-field">
+              <span>D-Day 날짜</span>
+              <input type="date" id="adm-dday-date" />
+            </label>
+            <label class="form-field">
+              <span>목표 별 개수</span>
+              <input type="number" id="adm-goal-stars" min="5" max="100" />
+            </label>
+            <label class="form-field form-field--full">
+              <span>💌 엄마·아빠 응원 한마디</span>
+              <textarea id="adm-cheer-msg" rows="2"></textarea>
+            </label>
+            <label class="form-field">
+              <span>엄마·아빠 비밀번호 (숫자 4자리)</span>
+              <input type="text" id="adm-pin" maxlength="4" pattern="[0-9]{4}" inputmode="numeric" />
+            </label>
+            <label class="form-field form-field--check">
+              <input type="checkbox" id="adm-require-pin" />
+              <span>오늘의 별 받을 때 엄마·아빠 비밀번호 확인</span>
+            </label>
+            <label class="form-field form-field--check">
+              <input type="checkbox" id="adm-voice-alarm" />
+              <span>학원·공부 시간 한국어 음성 알림 켜기</span>
+            </label>
+          </div>
+          <div class="admin-footer-row">
+            <button type="button" class="cta-btn cta-btn--mint" id="btn-save-profile">💾 저장하기</button>
+          </div>
+        </div>
+
+        <!-- Admin Tab 2: Routines Editor -->
+        <div class="admin-pane" id="admin-pane-routines">
+          <div class="routine-editor-bar">
+            <div class="seg-group" id="adm-daytype-seg">
+              <button type="button" class="seg-btn is-active" data-dtype="mwf">월·수·금</button>
+              <button type="button" class="seg-btn" data-dtype="tth">화·목</button>
+              <button type="button" class="seg-btn" data-dtype="weekend">주말</button>
+            </div>
+            <label class="form-field form-field--inline">
+              <span>달력 요약</span>
+              <input type="text" id="adm-daytype-summary" />
+            </label>
+          </div>
+          <div class="admin-list" id="adm-routine-list"></div>
+          <div class="add-item-box">
+            <h4>➕ 새 할 일 추가</h4>
+            <div class="add-item-row">
+              <select id="adm-new-block">
+                <option value="morning">☀️ 오전</option>
+                <option value="afternoon">🌤️ 오후</option>
+                <option value="evening">🌙 저녁</option>
+              </select>
+              <input type="text" id="adm-new-emoji" value="✏️" maxlength="4" class="input-emoji" />
+              <input type="text" id="adm-new-time" placeholder="예: 10:00" class="input-time" />
+              <input type="text" id="adm-new-title" placeholder="할 일 내용 입력" class="input-grow" />
+              <label class="check-inline"><input type="checkbox" id="adm-new-timer" /> 15분 타이머</label>
+              <button type="button" class="btn-mini btn-mini--primary" id="btn-add-routine">추가</button>
+            </div>
+          </div>
+        </div>
+
+        <!-- Admin Tab 3: Shop & Bonus -->
+        <div class="admin-pane" id="admin-pane-rewards">
+          <h4>✨ 반짝 보너스 미션 3개</h4>
+          <div class="admin-list" id="adm-bonus-list"></div>
+
+          <h4 class="mt-lg">🎁 별 상점 교환권</h4>
+          <div class="admin-list" id="adm-shop-list"></div>
+          <div class="add-item-box">
+            <div class="add-item-row">
+              <input type="text" id="adm-shop-emoji" value="🍦" maxlength="4" class="input-emoji" />
+              <input type="text" id="adm-shop-title" placeholder="교환권 이름 (예: 아이스크림 1개)" class="input-grow" />
+              <input type="number" id="adm-shop-cost" value="3" min="1" max="50" class="input-num" />
+              <button type="button" class="btn-mini btn-mini--primary" id="btn-add-shop">추가</button>
+            </div>
+          </div>
+        </div>
+
+        <!-- Admin Tab 4: Stars & Backup -->
+        <div class="admin-pane" id="admin-pane-data">
+          <div class="admin-action-card">
+            <h4>⭐ 칭찬 별 선물 / 조정</h4>
+            <p>특별히 잘한 날에는 별을 바로 선물할 수 있어요.</p>
+            <div class="btn-row">
+              <button type="button" class="btn-mini btn-mini--gold" id="btn-gift-star">⭐ 별 +1 선물</button>
+              <button type="button" class="btn-mini btn-mini--ghost" id="btn-deduct-star">⭐ 쓸 별 -1 조정</button>
+            </div>
+          </div>
+
+          <div class="admin-action-card">
+            <h4>☀️ 책상 거치대 화면 켜짐 유지</h4>
+            <p>갤럭시 탭을 거치대에 두고 공부할 때 화면이 꺼지지 않게 유지합니다.</p>
+            <button type="button" class="btn-mini btn-mini--primary" id="btn-toggle-wakelock">☀️ 화면 켜짐 유지 켜기/끄기</button>
+          </div>
+
+          <div class="admin-action-card">
+            <h4>💾 백업 및 복원</h4>
+            <div class="btn-row">
+              <button type="button" class="btn-mini btn-mini--primary" id="btn-export-json">⬇️ 백업 파일 저장</button>
+              <label class="btn-mini btn-mini--ghost file-label">
+                ⬆️ 백업 불러오기
+                <input type="file" id="input-import-json" accept="application/json" hidden />
+              </label>
+            </div>
+          </div>
+
+          <div class="admin-action-card admin-action-card--danger">
+            <h4>⚠️ 전체 초기화</h4>
+            <button type="button" class="btn-mini btn-mini--danger" id="btn-reset-all">처음 상태로 초기화</button>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- MODAL 5: GALAXY TAB FULLSCREEN INSTALL GUIDE -->
+  <div class="modal-backdrop" id="modal-install" hidden role="dialog" aria-modal="true" aria-labelledby="install-modal-title">
+    <div class="modal-card modal-card--guide">
+      <div class="modal-head">
+        <h3 id="install-modal-title">📱 갤럭시 탭 전체화면 앱 설치</h3>
+        <button type="button" class="modal-close" data-close-modal="modal-install" aria-label="닫기">✕</button>
+      </div>
+      <ol class="guide-steps">
+        <li>갤럭시 탭 <strong>Chrome 브라우저</strong>에서 이 주소를 열어 주세요.</li>
+        <li>오른쪽 위 <strong>⋮ (메뉴)</strong> → <strong>[홈 화면에 추가]</strong> 또는 <strong>[앱 설치]</strong>를 누릅니다.</li>
+        <li>홈 화면에 생긴 <strong>[방학 탐험대]</strong> 아이콘으로 열면 주소창 없는 <strong>전체화면 앱</strong>으로 실행됩니다!</li>
+      </ol>
+      <div class="guide-actions">
+        <button type="button" class="cta-btn cta-btn--mint" id="btn-trigger-fs-now">⛶ 지금 바로 전체화면 보기</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Toast Container -->
+  <div class="toast-stack" id="toast-stack" aria-live="polite"></div>
+
+  <script type="module" src="./js/app.js"></script>
+</body>
+</html>

@@ -1,0 +1,1552 @@
+import {
+  STORAGE_KEY,
+  PET_STAGES,
+  STICKER_CATALOG,
+  BADGES,
+  DEFAULT_CONFIG,
+  WEEKDAY_KO,
+  createInitialState,
+  getPetStage,
+  formatDateKey,
+  parseDateKey,
+} from './data.js';
+import { sound } from './sound.js';
+import { confetti, spawnFloatPopup } from './confetti.js';
+
+// ============================================================================
+// State & Persistence
+// ============================================================================
+
+function loadState() {
+  try {
+    const raw = localStorage.getItem(STORAGE_KEY);
+    if (!raw) return createInitialState();
+    const parsed = JSON.parse(raw);
+    const base = createInitialState();
+    return {
+      ...base,
+      ...parsed,
+      config: {
+        ...base.config,
+        ...(parsed.config || {}),
+        dayTypeMeta: {
+          ...base.config.dayTypeMeta,
+          ...((parsed.config && parsed.config.dayTypeMeta) || {}),
+        },
+        schedules: {
+          ...base.config.schedules,
+          ...((parsed.config && parsed.config.schedules) || {}),
+        },
+      },
+    };
+  } catch {
+    return createInitialState();
+  }
+}
+
+let state = loadState();
+let selectedDateKey = formatDateKey(new Date());
+let calendarViewDate = new Date(parseDateKey(selectedDateKey).getFullYear(), parseDateKey(selectedDateKey).getMonth(), 1);
+let comboCount = 0;
+let lastCheckTs = 0;
+let deferredInstallPrompt = null;
+let wakeLockSentinel = null;
+let announcedAlarmKeys = new Set();
+
+// PIN modal runtime
+let pinBuffer = '';
+let pinCallback = null;
+
+// Focus Timer runtime
+let timerTotalSec = 15 * 60;
+let timerRemainSec = 15 * 60;
+let timerInterval = null;
+let timerRunning = false;
+
+// Admin routine editor runtime
+let adminDayType = 'mwf';
+
+function saveState() {
+  try {
+    localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+  } catch {
+    showToast('저장 공간이 부족해요.');
+  }
+}
+
+function getDayRecord(dateKey) {
+  if (!state.days[dateKey]) {
+    state.days[dateKey] = {
+      checkedIds: [],
+      bonusIds: [],
+      dayStarClaimed: false,
+      bonusStarClaimed: false,
+    };
+  }
+  return state.days[dateKey];
+}
+
+function getScheduleForDate(dateKey) {
+  const dt = parseDateKey(dateKey);
+  const type = state.config.dayTypeMap[dt.getDay()] || 'mwf';
+  return {
+    type,
+    meta: state.config.dayTypeMeta[type] || DEFAULT_CONFIG.dayTypeMeta.mwf,
+    items: state.config.schedules[type] || [],
+  };
+}
+
+function computeStreak() {
+  let streak = 0;
+  const cursor = new Date();
+  const todayKey = formatDateKey(cursor);
+  if (state.days[todayKey]?.dayStarClaimed) {
+    streak++;
+  }
+  cursor.setDate(cursor.getDate() - 1);
+  for (let i = 0; i < 60; i++) {
+    const k = formatDateKey(cursor);
+    if (state.days[k]?.dayStarClaimed) {
+      streak++;
+      cursor.setDate(cursor.getDate() - 1);
+    } else {
+      break;
+    }
+  }
+  return streak;
+}
+
+function checkAndUnlockBadges() {
+  const streak = computeStreak();
+  const newlyUnlocked = [];
+  for (const b of BADGES) {
+    if (!state.unlockedBadges.includes(b.id) && b.check(state, streak)) {
+      state.unlockedBadges.push(b.id);
+      newlyUnlocked.push(b);
+    }
+  }
+  if (newlyUnlocked.length > 0) {
+    const first = newlyUnlocked[0];
+    showToast(`🏅 새 칭찬 배지 획득! [${first.emoji} ${first.name}]`);
+  }
+}
+
+// ============================================================================
+// DOM Helpers
+// ============================================================================
+
+const $ = (sel) => document.querySelector(sel);
+const $$ = (sel) => Array.from(document.querySelectorAll(sel));
+
+function escapeHtml(str) {
+  return String(str ?? '')
+    .replaceAll('&', '&amp;')
+    .replaceAll('<', '&lt;')
+    .replaceAll('>', '&gt;')
+    .replaceAll('"', '&quot;')
+    .replaceAll("'", '&#39;');
+}
+
+function showToast(msg) {
+  const stack = $('#toast-stack');
+  if (!stack) return;
+  const toast = document.createElement('div');
+  toast.className = 'toast';
+  toast.textContent = msg;
+  stack.appendChild(toast);
+  setTimeout(() => {
+    toast.style.opacity = '0';
+    toast.style.transform = 'translateY(8px)';
+    toast.style.transition = 'opacity 0.2s ease, transform 0.2s ease';
+    setTimeout(() => toast.remove(), 220);
+  }, 2400);
+}
+
+function openModal(id) {
+  const el = document.getElementById(id);
+  if (el) el.hidden = false;
+}
+
+function closeModal(id) {
+  const el = document.getElementById(id);
+  if (el) el.hidden = true;
+}
+
+function showCelebration({ visualHtml, title, body, rewardText, shower = true }) {
+  $('#celebrate-visual').innerHTML = visualHtml;
+  $('#celebrate-title').textContent = title;
+  $('#celebrate-body').textContent = body;
+  $('#celebrate-reward-pill').textContent = rewardText;
+  openModal('modal-celebrate');
+  if (shower) confetti.shower(120);
+  else confetti.burst(80);
+}
+
+// ============================================================================
+// Renderers
+// ============================================================================
+
+function renderHeader() {
+  const cfg = state.config;
+  $('#hdr-season-tag').textContent = cfg.seasonBadge;
+  $('#hdr-title').textContent = `${cfg.childName}의 ${cfg.vacationTitle}`;
+
+  if (cfg.ddayDate) {
+    const today = new Date();
+    today.setHours(0, 0, 0, 0);
+    const target = parseDateKey(cfg.ddayDate);
+    const diff = Math.round((target - today) / (1000 * 60 * 60 * 24));
+    const dText = diff > 0 ? `D-${diff}` : diff === 0 ? 'D-DAY!' : `D+${Math.abs(diff)}`;
+    $('#hdr-dday-tag').textContent = `${cfg.ddayLabel} ${dText}`;
+    $('#hdr-dday-tag').hidden = false;
+  } else {
+    $('#hdr-dday-tag').hidden = true;
+  }
+
+  $('#nav-star-badge').textContent = String(state.availableStars);
+  $('#btn-toggle-sound').textContent = cfg.soundMuted ? '🔇' : '🔊';
+  sound.setMuted(cfg.soundMuted);
+  sound.setVoiceEnabled(cfg.voiceAlarmEnabled);
+}
+
+function renderPetCard(customSpeech = null) {
+  const stage = getPetStage(state.totalStarsEarned);
+  const cfg = state.config;
+
+  $('#pet-level-badge').textContent = stage.badge;
+  $('#stat-total-stars').textContent = String(state.totalStarsEarned);
+  $('#stat-goal-stars').textContent = String(cfg.goalStars);
+  $('#stat-avail-stars').textContent = String(state.availableStars);
+  $('#pet-name').textContent = stage.name;
+
+  const imgEl = $('#pet-image');
+  if (imgEl.getAttribute('src') !== stage.image) {
+    imgEl.setAttribute('src', stage.image);
+  }
+
+  if (stage.level < PET_STAGES.length) {
+    const span = stage.nextStars - stage.minStars;
+    const progress = Math.max(0, state.totalStarsEarned - stage.minStars);
+    const pct = Math.min(100, Math.round((progress / span) * 100));
+    const remain = Math.max(0, stage.nextStars - state.totalStarsEarned);
+    $('#pet-next-hint').textContent = `진화까지 ⭐ ${remain}개`;
+    $('#pet-evo-bar').style.width = `${pct}%`;
+  } else {
+    $('#pet-next-hint').textContent = '최고 단계 달성! 👑';
+    $('#pet-evo-bar').style.width = '100%';
+  }
+
+  if (customSpeech) {
+    $('#pet-speech').textContent = customSpeech;
+  } else if (!$('#pet-speech').dataset.initialized) {
+    $('#pet-speech').textContent = stage.lines[0];
+    $('#pet-speech').dataset.initialized = '1';
+  }
+
+  $('#stat-streak').textContent = String(computeStreak());
+}
+
+function renderSidebarSummary() {
+  // Weekly stamp board (Mon to Sun)
+  const selDate = parseDateKey(selectedDateKey);
+  const dow = selDate.getDay();
+  const mondayOffset = dow === 0 ? -6 : 1 - dow;
+  const monday = new Date(selDate);
+  monday.setDate(selDate.getDate() + mondayOffset);
+  const todayKey = formatDateKey(new Date());
+
+  let stampedCount = 0;
+  const stampsHtml = [];
+  for (let i = 0; i < 7; i++) {
+    const d = new Date(monday);
+    d.setDate(monday.getDate() + i);
+    const k = formatDateKey(d);
+    const stamped = Boolean(state.days[k]?.dayStarClaimed);
+    if (stamped) stampedCount++;
+    stampsHtml.push(`
+      <button type="button" class="stamp-cell ${stamped ? 'is-stamped' : ''} ${k === todayKey ? 'is-today' : ''}" data-select-date="${k}">
+        <span class="stamp-cell__day">${WEEKDAY_KO[d.getDay()]}</span>
+        <span class="stamp-cell__icon">${stamped ? '⭐' : '▫️'}</span>
+      </button>
+    `);
+  }
+  $('#weekly-stamps').innerHTML = stampsHtml.join('');
+  $('#weekly-stamp-summary').textContent = `${stampedCount} / 7일`;
+
+  // Simple 2 Study Trackers
+  const cfg = state.config;
+  $('#book-count-label').textContent = `${state.booksRead} / ${cfg.bookGoal}권`;
+  $('#book-progress-bar').style.width = `${Math.min(100, Math.round((state.booksRead / cfg.bookGoal) * 100))}%`;
+
+  $('#math-count-label').textContent = `${state.mathPages} / ${cfg.mathGoal}쪽`;
+  $('#math-progress-bar').style.width = `${Math.min(100, Math.round((state.mathPages / cfg.mathGoal) * 100))}%`;
+}
+
+function renderTodayMissions() {
+  const cfg = state.config;
+  $('#cheer-author').textContent = cfg.cheerAuthor;
+  $('#cheer-msg').textContent = cfg.cheerMessage;
+
+  const selDate = parseDateKey(selectedDateKey);
+  const { meta, items } = getScheduleForDate(selectedDateKey);
+  const rec = getDayRecord(selectedDateKey);
+
+  $('#selected-day-title').textContent = `${selDate.getMonth() + 1}월 ${selDate.getDate()}일 (${WEEKDAY_KO[selDate.getDay()]})`;
+  $('#selected-day-summary').textContent = meta.summary;
+
+  const mainChip = $('#main-daytype-chip');
+  mainChip.textContent = meta.label;
+  mainChip.className = `daytype-chip daytype-chip--${meta.color}`;
+  $('#day-star-earned-badge').hidden = !rec.dayStarClaimed;
+
+  // Week Strip
+  const dow = selDate.getDay();
+  const mondayOffset = dow === 0 ? -6 : 1 - dow;
+  const monday = new Date(selDate);
+  monday.setDate(selDate.getDate() + mondayOffset);
+  const weekBtns = [];
+  for (let i = 0; i < 7; i++) {
+    const d = new Date(monday);
+    d.setDate(monday.getDate() + i);
+    const k = formatDateKey(d);
+    const claimed = Boolean(state.days[k]?.dayStarClaimed);
+    const checkedCnt = state.days[k]?.checkedIds?.length || 0;
+    weekBtns.push(`
+      <button type="button" class="week-day-btn ${k === selectedDateKey ? 'is-selected' : ''}" data-select-date="${k}">
+        <span class="week-day-btn__dow">${WEEKDAY_KO[d.getDay()]}</span>
+        <span class="week-day-btn__num">${d.getDate()}</span>
+        <span class="week-day-btn__dot">${claimed ? '⭐' : checkedCnt > 0 ? '●' : ''}</span>
+      </button>
+    `);
+  }
+  $('#week-strip').innerHTML = weekBtns.join('');
+
+  // Progress bar
+  const total = items.length;
+  const doneCount = items.filter((it) => rec.checkedIds.includes(it.id)).length;
+  const pct = total > 0 ? Math.round((doneCount / total) * 100) : 0;
+  $('#daily-progress-stat').textContent = `${doneCount} / ${total} (${pct}%)`;
+  $('#daily-progress-bar').style.width = `${pct}%`;
+
+  // 3 Clean Routine Blocks
+  const blocks = [
+    { key: 'morning', label: '☀️ 오전 학습 루틴' },
+    { key: 'afternoon', label: '🌤️ 오후 독서 · 학원' },
+    { key: 'evening', label: '🌙 저녁 정리 · 취침' },
+  ];
+
+  $('#routine-sections').innerHTML = blocks
+    .map((blk) => {
+      const blkItems = items.filter((it) => it.block === blk.key);
+      if (blkItems.length === 0) return '';
+      const blkDone = blkItems.filter((it) => rec.checkedIds.includes(it.id)).length;
+      return `
+        <div class="routine-block">
+          <div class="routine-block__head">
+            <span class="routine-block__title">${blk.label}</span>
+            <span class="routine-block__count">${blkDone} / ${blkItems.length}</span>
+          </div>
+          <div class="routine-grid">
+            ${blkItems
+              .map((it) => {
+                const checked = rec.checkedIds.includes(it.id);
+                return `
+                  <div class="mission-tile mission-tile--${blk.key} ${checked ? 'is-checked' : ''}" data-mission-id="${it.id}" role="checkbox" aria-checked="${checked}" tabindex="0">
+                    <span class="mission-checkbox">${checked ? '✓' : ''}</span>
+                    <div class="mission-content">
+                      <div class="mission-time">${it.emoji} ${escapeHtml(it.time)}</div>
+                      <div class="mission-title">${escapeHtml(it.title)}</div>
+                    </div>
+                    ${
+                      it.focusMinutes && !checked
+                        ? `<button type="button" class="mission-focus-btn" data-focus-min="${it.focusMinutes}" data-focus-title="${escapeHtml(it.title)}" title="집중 타이머 켜기">🚀 ${it.focusMinutes}분</button>`
+                        : ''
+                    }
+                  </div>
+                `;
+              })
+              .join('')}
+          </div>
+        </div>
+      `;
+    })
+    .join('');
+
+  // Sparkle Bonus Missions
+  const bonusList = state.config.bonusMissions;
+  const bonusDone = bonusList.filter((b) => rec.bonusIds.includes(b.id)).length;
+  $('#bonus-chip').textContent = rec.bonusStarClaimed
+    ? '⭐ 보너스 별 +1 완료!'
+    : `3개 다 하면 ⭐ +1 (${bonusDone}/${bonusList.length})`;
+
+  $('#bonus-grid').innerHTML = bonusList
+    .map((b) => {
+      const checked = rec.bonusIds.includes(b.id);
+      return `
+        <button type="button" class="bonus-tile ${checked ? 'is-checked' : ''}" data-bonus-id="${b.id}">
+          <span class="mission-checkbox">${checked ? '✓' : ''}</span>
+          <span>${b.emoji} ${escapeHtml(b.title)}</span>
+        </button>
+      `;
+    })
+    .join('');
+
+  // Claim Star Button
+  const claimBtn = $('#btn-claim-day-star');
+  const claimText = $('#claim-btn-text');
+  if (rec.dayStarClaimed) {
+    claimBtn.disabled = true;
+    claimText.textContent = '⭐ 오늘의 별 도장 완료! 정말 잘했어요!';
+  } else if (pct >= 80) {
+    claimBtn.disabled = false;
+    claimText.textContent = state.config.requireParentPin
+      ? '엄마·아빠 확인받고 오늘의 ⭐ 별 받기!'
+      : '오늘의 ⭐ 별 도장 받기!';
+  } else {
+    claimBtn.disabled = false;
+    claimText.textContent = `할 일을 다 끝내면 ⭐ 별을 받아요! (${doneCount}/${total})`;
+  }
+}
+
+function renderCalendar() {
+  const year = calendarViewDate.getFullYear();
+  const month = calendarViewDate.getMonth();
+  $('#cal-month-title').textContent = `☃️ ${year}년 ${month + 1}월`;
+
+  const startDow = new Date(year, month, 1).getDay();
+  const daysInMonth = new Date(year, month + 1, 0).getDate();
+  const todayKey = formatDateKey(new Date());
+
+  const cells = [];
+  for (let i = 0; i < startDow; i++) {
+    cells.push('<div class="cal-cell cal-cell--empty"></div>');
+  }
+
+  for (let d = 1; d <= daysInMonth; d++) {
+    const dt = new Date(year, month, d);
+    const key = formatDateKey(dt);
+    const { type, meta, items } = getScheduleForDate(key);
+    const rec = state.days[key];
+    const done = rec ? items.filter((it) => rec.checkedIds.includes(it.id)).length : 0;
+    const pct = items.length > 0 ? Math.round((done / items.length) * 100) : 0;
+    const claimed = Boolean(rec?.dayStarClaimed);
+    const special = state.specialDates[key];
+    const dow = dt.getDay();
+    const numClass = dow === 0 ? 'is-sun' : dow === 6 ? 'is-sat' : '';
+
+    cells.push(`
+      <button type="button" class="cal-cell cal-cell--${type} ${key === selectedDateKey ? 'is-selected' : ''} ${key === todayKey ? 'is-today' : ''}" data-cal-date="${key}">
+        <div class="cal-cell__top">
+          <span class="cal-day-num ${numClass}">${d}</span>
+          <span class="cal-star-stamp">${claimed ? '⭐' : ''}</span>
+        </div>
+        <div>
+          ${special ? `<span class="cal-special-badge">${escapeHtml(special)}</span>` : ''}
+          <div class="cal-cell__summary">${escapeHtml(meta.summary)}</div>
+          <div class="cal-mini-bar"><div class="cal-mini-bar__fill" style="width:${pct}%"></div></div>
+        </div>
+      </button>
+    `);
+  }
+
+  $('#calendar-grid').innerHTML = cells.join('');
+}
+
+function renderShop() {
+  const cfg = state.config;
+  $('#shop-total-stars').textContent = String(state.totalStarsEarned);
+  $('#shop-goal-stars').textContent = String(cfg.goalStars);
+  $('#shop-avail-stars').textContent = String(state.availableStars);
+
+  const pct = Math.min(100, Math.round((state.totalStarsEarned / cfg.goalStars) * 100));
+  $('#shop-milestone-bar').style.width = `${pct}%`;
+
+  $('#milestone-grid').innerHTML = cfg.milestones
+    .map((m) => {
+      const reached = state.totalStarsEarned >= m.stars;
+      return `
+        <div class="milestone-node ${reached ? 'is-reached' : ''}">
+          <span class="milestone-node__stars">⭐ ${m.stars}개</span>
+          <span class="milestone-node__reward">${m.emoji} ${escapeHtml(m.reward)}</span>
+          <span class="milestone-node__state">${reached ? '✅ 달성!' : `${m.stars - state.totalStarsEarned}개 남음`}</span>
+        </div>
+      `;
+    })
+    .join('');
+
+  $('#shop-stats-line').textContent = `보너스 별 +${state.bonusStarsEarned}개 · 교환 ${state.coupons.length}회`;
+
+  $('#shop-grid').innerHTML = cfg.shopItems
+    .map((item) => {
+      const canBuy = state.availableStars >= item.cost;
+      return `
+        <div class="shop-item">
+          <div class="shop-item__top">
+            <div class="shop-item__emoji">${item.emoji}</div>
+            <div>
+              <h3 class="shop-item__title">${escapeHtml(item.title)}</h3>
+              <p class="shop-item__desc">${escapeHtml(item.desc || '별을 모아 바꿀 수 있어요!')}</p>
+            </div>
+          </div>
+          <button type="button" class="shop-buy-btn" data-buy-id="${item.id}" ${canBuy ? '' : 'disabled'}>
+            ⭐ ${item.cost}개로 바꾸기
+          </button>
+        </div>
+      `;
+    })
+    .join('');
+
+  const couponsEl = $('#coupons-list');
+  if (state.coupons.length === 0) {
+    couponsEl.innerHTML = '<div class="empty-state">아직 바꾼 쿠폰이 없어요. 별을 모아 원하는 보상으로 바꿔 보세요! 🎁</div>';
+  } else {
+    couponsEl.innerHTML = state.coupons
+      .slice()
+      .reverse()
+      .map(
+        (c) => `
+          <div class="coupon-ticket ${c.used ? 'is-used' : ''}">
+            <div class="coupon-ticket__info">
+              <span class="coupon-ticket__emoji">${c.emoji}</span>
+              <div>
+                <div class="coupon-ticket__title">${escapeHtml(c.title)}</div>
+                <div class="coupon-ticket__date">${c.date} · ⭐ ${c.cost}개</div>
+              </div>
+            </div>
+            <button type="button" class="btn-mini ${c.used ? 'btn-mini--ghost' : 'btn-mini--primary'}" data-toggle-coupon="${c.id}">
+              ${c.used ? '사용 완료 ✓' : '사용하기'}
+            </button>
+          </div>
+        `
+      )
+      .join('');
+  }
+
+  // Automatic Badges Shelf
+  const unlockedSet = new Set(state.unlockedBadges);
+  $('#badge-count-stat').textContent = `${unlockedSet.size} / ${BADGES.length}개 획득`;
+  $('#badge-grid').innerHTML = BADGES.map((b) => {
+    const open = unlockedSet.has(b.id);
+    return `
+      <div class="badge-tile ${open ? 'is-unlocked' : 'is-locked'}">
+        <div class="badge-tile__emoji">${open ? b.emoji : '🔒'}</div>
+        <div class="badge-tile__name">${escapeHtml(b.name)}</div>
+        <div class="badge-tile__cond">${escapeHtml(b.cond)}</div>
+      </div>
+    `;
+  }).join('');
+}
+
+function renderStickers() {
+  const unlocked = new Set(state.unlockedStickers || []);
+  const pulls = state.gachaPulls || 0;
+  $('#gacha-pull-count').textContent = String(pulls);
+  $('#btn-pull-gacha').disabled = pulls <= 0;
+  $('#gacha-collected-stat').textContent = `모은 스티커 ${unlocked.size} / ${STICKER_CATALOG.length}종`;
+
+  const rarityLabel = { common: '일반', rare: '레어', legend: '전설' };
+  $('#sticker-grid').innerHTML = STICKER_CATALOG.map((stk) => {
+    const isOpen = unlocked.has(stk.id);
+    return `
+      <div class="sticker-card ${isOpen ? `is-unlocked rarity-${stk.rarity}` : 'is-locked'}">
+        <span class="rarity-tag rarity-tag--${stk.rarity}">${rarityLabel[stk.rarity]}</span>
+        <div class="sticker-emoji">${isOpen ? stk.emoji : '❓'}</div>
+        <div class="sticker-name">${isOpen ? escapeHtml(stk.name) : '???'}</div>
+        <div class="sticker-desc">${isOpen ? escapeHtml(stk.desc) : '캡슐을 돌려 찾아보세요!'}</div>
+      </div>
+    `;
+  }).join('');
+}
+
+function renderAll() {
+  renderHeader();
+  renderPetCard();
+  renderSidebarSummary();
+  renderTodayMissions();
+  renderCalendar();
+  renderShop();
+  renderStickers();
+  updateClockAndAlarms();
+}
+
+// ============================================================================
+// Live Clock & Gentle Korean Voice Alarm
+// ============================================================================
+
+function parseStartMinutes(timeStr) {
+  const m = String(timeStr || '').match(/(\d{1,2}):(\d{2})/);
+  if (!m) return null;
+  return parseInt(m[1], 10) * 60 + parseInt(m[2], 10);
+}
+
+function updateClockAndAlarms() {
+  const now = new Date();
+  $('#clock-time').textContent = `${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}`;
+  $('#clock-date').textContent = `${now.getMonth() + 1}월 ${now.getDate()}일 (${WEEKDAY_KO[now.getDay()]})`;
+
+  const todayKey = formatDateKey(now);
+  const { items } = getScheduleForDate(todayKey);
+  const rec = getDayRecord(todayKey);
+  const nowMin = now.getHours() * 60 + now.getMinutes();
+
+  let nextItem = null;
+  let minDiff = Infinity;
+
+  for (const it of items) {
+    const startMin = parseStartMinutes(it.time);
+    if (startMin === null) continue;
+    const diff = startMin - nowMin;
+
+    if (diff === 0 && !rec.checkedIds.includes(it.id)) {
+      const alarmKey = `${todayKey}_${it.id}`;
+      if (!announcedAlarmKeys.has(alarmKey)) {
+        announcedAlarmKeys.add(alarmKey);
+        sound.playAlarm();
+        showToast(`⏰ ${it.emoji} ${it.title} 시간이에요!`);
+        sound.speak(`${state.config.childName}야, ${it.title} 시간이에요!`);
+      }
+    }
+
+    if (diff >= -5 && !rec.checkedIds.includes(it.id) && diff < minDiff) {
+      minDiff = diff;
+      nextItem = it;
+    }
+  }
+
+  const labelEl = $('#next-alarm-label');
+  const titleEl = $('#next-alarm-title');
+  if (nextItem) {
+    if (minDiff <= 0) {
+      labelEl.textContent = `지금 할 시간! (${nextItem.time})`;
+    } else if (minDiff < 60) {
+      labelEl.textContent = `${minDiff}분 뒤 · ${nextItem.time}`;
+    } else {
+      const hrs = Math.floor(minDiff / 60);
+      const mins = minDiff % 60;
+      labelEl.textContent = `${hrs}시간 ${mins > 0 ? `${mins}분 ` : ''}뒤 · ${nextItem.time}`;
+    }
+    titleEl.textContent = `${nextItem.emoji} ${nextItem.title}`;
+    $('#btn-speak-next').dataset.speak = `다음 할 일은 ${nextItem.title}이에요!`;
+  } else {
+    labelEl.textContent = '오늘 예정된 할 일 끝!';
+    titleEl.textContent = '✨ 정말 잘했어요! 푹 쉬어요';
+    $('#btn-speak-next').dataset.speak = '오늘 예정된 할 일이 모두 끝났어요! 최고예요!';
+  }
+}
+
+// ============================================================================
+// Game Interactions (Simple, Tactile, Instant Joy)
+// ============================================================================
+
+function handleToggleMission(missionId, clickEvent) {
+  const { items } = getScheduleForDate(selectedDateKey);
+  const item = items.find((it) => it.id === missionId);
+  if (!item) return;
+
+  const rec = getDayRecord(selectedDateKey);
+  const idx = rec.checkedIds.indexOf(missionId);
+  const now = Date.now();
+
+  if (idx >= 0) {
+    rec.checkedIds.splice(idx, 1);
+    sound.playUncheck();
+  } else {
+    rec.checkedIds.push(missionId);
+    if (now - lastCheckTs < 4500) comboCount++;
+    else comboCount = 1;
+    lastCheckTs = now;
+
+    sound.playCheck(comboCount);
+
+    const x = clickEvent?.clientX || window.innerWidth / 2;
+    const y = clickEvent?.clientY || window.innerHeight / 2;
+    const popText = comboCount >= 2 ? `🔥 ${comboCount} COMBO! 최고!` : '참 잘했어요! ✨';
+    spawnFloatPopup(popText, x, y, comboCount >= 2 ? 'gold' : 'mint');
+
+    const blockItems = items.filter((it) => it.block === item.block);
+    if (blockItems.every((it) => rec.checkedIds.includes(it.id))) {
+      sound.playBlockClear();
+      confetti.burst(55, x, y);
+      const names = { morning: '오전 공부', afternoon: '오후 할 일', evening: '저녁 루틴' };
+      renderPetCard(`우와!! ${names[item.block]}를 다 끝냈어!! 정말 최고야! 🎉`);
+      showToast(`🎉 ${names[item.block]} 모두 완료!`);
+    } else {
+      renderPetCard(`"${item.title}" 완료! 아주 멋져! 🌟`);
+    }
+  }
+
+  saveState();
+  renderAll();
+}
+
+function handleToggleBonus(bonusId, clickEvent) {
+  const rec = getDayRecord(selectedDateKey);
+  const idx = rec.bonusIds.indexOf(bonusId);
+  if (idx >= 0) {
+    rec.bonusIds.splice(idx, 1);
+    sound.playUncheck();
+  } else {
+    rec.bonusIds.push(bonusId);
+    sound.playCheck(3);
+    const x = clickEvent?.clientX || window.innerWidth / 2;
+    const y = clickEvent?.clientY || window.innerHeight / 2;
+    spawnFloatPopup('반짝! ✨', x, y, 'gold');
+
+    const allDone = state.config.bonusMissions.every((b) => rec.bonusIds.includes(b.id));
+    if (allDone && !rec.bonusStarClaimed) {
+      rec.bonusStarClaimed = true;
+      const prevStage = getPetStage(state.totalStarsEarned);
+      state.totalStarsEarned += 1;
+      state.availableStars += 1;
+      state.bonusStarsEarned += 1;
+      state.gachaPulls = (state.gachaPulls || 0) + 1;
+      const newStage = getPetStage(state.totalStarsEarned);
+      checkAndUnlockBadges();
+
+      sound.playFanfare();
+      saveState();
+      renderAll();
+
+      if (newStage.level > prevStage.level) {
+        triggerEvolutionModal(newStage);
+      } else {
+        showCelebration({
+          visualHtml: '✨',
+          title: '보너스 미션 성공!',
+          body: '반짝 보너스 미션 3개를 모두 완료했어요!',
+          rewardText: '⭐ 보너스 별 +1개 · 🎰 스티커 뽑기 +1회!',
+          shower: true,
+        });
+      }
+      return;
+    }
+  }
+
+  saveState();
+  renderAll();
+}
+
+function handleClaimDailyStar() {
+  const { items } = getScheduleForDate(selectedDateKey);
+  const rec = getDayRecord(selectedDateKey);
+  if (rec.dayStarClaimed) return;
+
+  const doneCount = items.filter((it) => rec.checkedIds.includes(it.id)).length;
+  const pct = items.length > 0 ? Math.round((doneCount / items.length) * 100) : 0;
+
+  if (pct < 80) {
+    sound.playError();
+    showToast(`오늘 할 일을 더 완료해 보세요! (${doneCount}/${items.length})`);
+    return;
+  }
+
+  const grantStar = () => {
+    const prevStage = getPetStage(state.totalStarsEarned);
+    rec.dayStarClaimed = true;
+    state.totalStarsEarned += 1;
+    state.availableStars += 1;
+    state.gachaPulls = (state.gachaPulls || 0) + 1;
+    const newStage = getPetStage(state.totalStarsEarned);
+    checkAndUnlockBadges();
+
+    sound.playFanfare();
+    saveState();
+    renderAll();
+
+    if (newStage.level > prevStage.level) {
+      triggerEvolutionModal(newStage);
+    } else {
+      showCelebration({
+        visualHtml: '🌟',
+        title: '오늘의 별 도장 성공!',
+        body: `${state.config.childName}가 오늘 학습 루틴을 멋지게 지켰어요!`,
+        rewardText: '⭐ 오늘의 별 +1개 · 🎰 스티커 뽑기 +1회!',
+        shower: true,
+      });
+    }
+  };
+
+  if (state.config.requireParentPin) {
+    openPinModal('👨‍👩‍👧 엄마·아빠 확인받고 별 받기', '오늘 할 일을 확인하고 비밀번호 4자리를 눌러 주세요.', grantStar);
+  } else {
+    grantStar();
+  }
+}
+
+function handlePullGacha() {
+  if ((state.gachaPulls || 0) <= 0) {
+    sound.playError();
+    showToast('뽑기 기회가 없어요! 별을 모으면 뽑기 기회가 생겨요.');
+    return;
+  }
+
+  const machine = $('#gacha-machine-visual');
+  machine.classList.remove('is-shaking');
+  void machine.offsetWidth;
+  machine.classList.add('is-shaking');
+  sound.playGachaSpin();
+
+  state.gachaPulls -= 1;
+  state.unlockedStickers = state.unlockedStickers || [];
+
+  const unlockedSet = new Set(state.unlockedStickers);
+  const locked = STICKER_CATALOG.filter((s) => !unlockedSet.has(s.id));
+  const pool = locked.length > 0 ? locked : STICKER_CATALOG;
+
+  const weighted = [];
+  pool.forEach((stk) => {
+    const w = stk.rarity === 'common' ? 6 : stk.rarity === 'rare' ? 3 : 1;
+    for (let i = 0; i < w; i++) weighted.push(stk);
+  });
+  const picked = weighted[Math.floor(Math.random() * weighted.length)];
+  const isNew = !unlockedSet.has(picked.id);
+  if (isNew) state.unlockedStickers.push(picked.id);
+
+  saveState();
+
+  setTimeout(() => {
+    sound.playFanfare();
+    renderAll();
+    const rarityKo = { common: '일반', rare: '✨ 레어', legend: '👑 전설' }[picked.rarity];
+    showCelebration({
+      visualHtml: picked.emoji,
+      title: isNew ? `NEW! ${picked.name}` : `${picked.name} 다시 뽑았어요!`,
+      body: picked.desc,
+      rewardText: `${rarityKo} 스티커 도감 등록!`,
+      shower: picked.rarity !== 'common',
+    });
+  }, 520);
+}
+
+function triggerEvolutionModal(newStage) {
+  renderPetCard(`짜잔! 내가 "${newStage.name}"(으)로 자랐어!! 고마워!! ✨`);
+  showCelebration({
+    visualHtml: `<img src="${newStage.image}" alt="${escapeHtml(newStage.name)}" />`,
+    title: `🎉 몽이 진화! ${newStage.name}`,
+    body: newStage.desc,
+    rewardText: `${newStage.badge} 달성!`,
+    shower: true,
+  });
+}
+
+function handleTapPet() {
+  const btn = $('#btn-tap-pet');
+  btn.classList.remove('is-bouncing');
+  void btn.offsetWidth;
+  btn.classList.add('is-bouncing');
+
+  sound.playPetTap();
+  const stage = getPetStage(state.totalStarsEarned);
+  const line = stage.lines[Math.floor(Math.random() * stage.lines.length)];
+  renderPetCard(line);
+
+  const rect = btn.getBoundingClientRect();
+  spawnFloatPopup('💛 반짝!', rect.left + rect.width / 2, rect.top + 20, 'gold');
+}
+
+function handleBuyShopItem(itemId) {
+  const item = state.config.shopItems.find((s) => s.id === itemId);
+  if (!item) return;
+  if (state.availableStars < item.cost) {
+    sound.playError();
+    showToast('쓸 수 있는 별이 조금 더 필요해요!');
+    return;
+  }
+
+  state.availableStars -= item.cost;
+  state.coupons.push({
+    id: `cp_${Date.now()}`,
+    itemId: item.id,
+    emoji: item.emoji,
+    title: item.title,
+    cost: item.cost,
+    date: formatDateKey(new Date()),
+    used: false,
+  });
+
+  sound.playFanfare();
+  saveState();
+  renderAll();
+  showCelebration({
+    visualHtml: item.emoji,
+    title: '교환권 획득!',
+    body: `[${item.title}]을 쿠폰함에 넣었어요! 엄마·아빠에게 보여 주세요.`,
+    rewardText: `⭐ ${item.cost}개 사용 · 남은 별 ${state.availableStars}개`,
+    shower: false,
+  });
+}
+
+// ============================================================================
+// Focus Rocket Timer
+// ============================================================================
+
+const RING_CIRCUMFERENCE = 2 * Math.PI * 94;
+
+function updateTimerDisplay() {
+  const mins = Math.floor(timerRemainSec / 60);
+  const secs = timerRemainSec % 60;
+  $('#timer-readout').textContent = `${String(mins).padStart(2, '0')}:${String(secs).padStart(2, '0')}`;
+  const ratio = timerTotalSec > 0 ? timerRemainSec / timerTotalSec : 0;
+  const circle = $('#timer-progress-circle');
+  circle.style.strokeDasharray = String(RING_CIRCUMFERENCE);
+  circle.style.strokeDashoffset = String(RING_CIRCUMFERENCE * (1 - ratio));
+  circle.style.stroke = timerRemainSec <= 60 ? '#f43f5e' : '#0ea5e9';
+}
+
+function setTimerMinutes(minutes, missionLabel = null) {
+  stopTimer();
+  timerTotalSec = minutes * 60;
+  timerRemainSec = timerTotalSec;
+  if (missionLabel) {
+    $('#timer-mission-label').textContent = `🎯 ${missionLabel}`;
+  }
+  $$('.preset-chip').forEach((btn) => {
+    btn.classList.toggle('is-selected', Number(btn.dataset.minutes) === minutes);
+  });
+  $('#timer-status').textContent = '준비 완료!';
+  $('#btn-timer-start').textContent = '▶ 출발하기!';
+  updateTimerDisplay();
+}
+
+function stopTimer() {
+  if (timerInterval) {
+    clearInterval(timerInterval);
+    timerInterval = null;
+  }
+  timerRunning = false;
+  $('#timer-rocket').classList.remove('is-flying');
+}
+
+function toggleTimerStart() {
+  if (timerRunning) {
+    stopTimer();
+    $('#timer-status').textContent = '잠시 멈춤';
+    $('#btn-timer-start').textContent = '▶ 계속하기';
+    sound.playPop();
+    return;
+  }
+  if (timerRemainSec <= 0) timerRemainSec = timerTotalSec;
+  timerRunning = true;
+  $('#timer-rocket').classList.add('is-flying');
+  $('#timer-status').textContent = '집중 비행 중! 🚀';
+  $('#btn-timer-start').textContent = '⏸ 잠시 멈춤';
+  sound.playPop();
+
+  timerInterval = setInterval(() => {
+    timerRemainSec -= 1;
+    updateTimerDisplay();
+    if (timerRemainSec <= 0) {
+      stopTimer();
+      state.focusSessionsDone += 1;
+      checkAndUnlockBadges();
+      saveState();
+      renderAll();
+      sound.playFanfare();
+      closeModal('modal-timer');
+      showCelebration({
+        visualHtml: '🚀',
+        title: '집중 로켓 도착!',
+        body: '끝까지 집중해서 공부했어요! 정말 멋져요!',
+        rewardText: `🔥 집중 완료 ${state.focusSessionsDone}회 달성!`,
+        shower: true,
+      });
+    }
+  }, 1000);
+}
+
+// ============================================================================
+// Parent PIN Modal & Admin Mode
+// ============================================================================
+
+function openPinModal(title, desc, onSuccess) {
+  pinBuffer = '';
+  pinCallback = onSuccess;
+  $('#pin-modal-title').textContent = title;
+  $('#pin-modal-desc').textContent = desc;
+  $('#pin-error').hidden = true;
+  updatePinDots();
+  openModal('modal-pin');
+}
+
+function updatePinDots() {
+  $$('#pin-dots .pin-dot').forEach((dot, i) => {
+    dot.classList.toggle('is-filled', i < pinBuffer.length);
+  });
+}
+
+function handlePinKey(key) {
+  sound.playPop();
+  $('#pin-error').hidden = true;
+  if (key === 'clear') {
+    pinBuffer = '';
+    updatePinDots();
+    return;
+  }
+  if (key === 'back') {
+    pinBuffer = pinBuffer.slice(0, -1);
+    updatePinDots();
+    return;
+  }
+  if (pinBuffer.length >= 4) return;
+  pinBuffer += key;
+  updatePinDots();
+
+  if (pinBuffer.length === 4) {
+    if (pinBuffer === state.config.parentPin) {
+      const cb = pinCallback;
+      pinCallback = null;
+      closeModal('modal-pin');
+      if (cb) cb();
+    } else {
+      sound.playError();
+      $('#pin-error').hidden = false;
+      pinBuffer = '';
+      setTimeout(updatePinDots, 260);
+    }
+  }
+}
+
+function openAdminPanel() {
+  const cfg = state.config;
+  $('#adm-child-name').value = cfg.childName;
+  $('#adm-vacation-title').value = cfg.vacationTitle;
+  $('#adm-season-badge').value = cfg.seasonBadge;
+  $('#adm-dday-label').value = cfg.ddayLabel;
+  $('#adm-dday-date').value = cfg.ddayDate;
+  $('#adm-goal-stars').value = cfg.goalStars;
+  $('#adm-cheer-msg').value = cfg.cheerMessage;
+  $('#adm-pin').value = cfg.parentPin;
+  $('#adm-require-pin').checked = cfg.requireParentPin;
+  $('#adm-voice-alarm').checked = cfg.voiceAlarmEnabled;
+
+  renderAdminRoutines();
+  renderAdminRewards();
+  openModal('modal-admin');
+}
+
+function renderAdminRoutines() {
+  $$('#adm-daytype-seg .seg-btn').forEach((b) => {
+    b.classList.toggle('is-active', b.dataset.dtype === adminDayType);
+  });
+  $('#adm-daytype-summary').value = state.config.dayTypeMeta[adminDayType]?.summary || '';
+
+  const list = state.config.schedules[adminDayType] || [];
+  const blockBadge = { morning: '☀️오전', afternoon: '🌤️오후', evening: '🌙저녁' };
+  $('#adm-routine-list').innerHTML = list
+    .map(
+      (it, idx) => `
+      <div class="admin-row">
+        <span>${blockBadge[it.block] || ''}</span>
+        <span class="admin-row__time">${it.emoji} ${escapeHtml(it.time)}</span>
+        <span class="admin-row__main">${escapeHtml(it.title)} ${it.focusMinutes ? '🚀' : ''}</span>
+        <button type="button" class="btn-mini btn-mini--danger" data-del-routine="${idx}">삭제</button>
+      </div>
+    `
+    )
+    .join('');
+}
+
+function renderAdminRewards() {
+  $('#adm-bonus-list').innerHTML = state.config.bonusMissions
+    .map(
+      (b, idx) => `
+      <div class="admin-row">
+        <input type="text" value="${escapeHtml(b.emoji)}" class="input-emoji" data-bonus-edit-emoji="${idx}" />
+        <input type="text" value="${escapeHtml(b.title)}" class="input-grow" data-bonus-edit-title="${idx}" />
+      </div>
+    `
+    )
+    .join('');
+
+  $('#adm-shop-list').innerHTML = state.config.shopItems
+    .map(
+      (s, idx) => `
+      <div class="admin-row">
+        <span>${s.emoji}</span>
+        <span class="admin-row__main">${escapeHtml(s.title)}</span>
+        <strong>⭐ ${s.cost}개</strong>
+        <button type="button" class="btn-mini btn-mini--danger" data-del-shop="${idx}">삭제</button>
+      </div>
+    `
+    )
+    .join('');
+}
+
+// ============================================================================
+// Galaxy Tab Fullscreen, Screen Wake Lock & PWA Install
+// ============================================================================
+
+async function toggleFullscreen() {
+  try {
+    if (!document.fullscreenElement) {
+      await document.documentElement.requestFullscreen();
+      showToast('⛶ 전체화면으로 전환되었어요!');
+    } else {
+      await document.exitFullscreen();
+    }
+  } catch {
+    openModal('modal-install');
+  }
+}
+
+async function toggleWakeLock() {
+  if (!('wakeLock' in navigator)) {
+    showToast('이 브라우저에서는 화면 켜짐 유지를 지원하지 않아요.');
+    return;
+  }
+  try {
+    if (wakeLockSentinel) {
+      await wakeLockSentinel.release();
+      wakeLockSentinel = null;
+      showToast('화면 켜짐 유지를 껐어요.');
+    } else {
+      wakeLockSentinel = await navigator.wakeLock.request('screen');
+      showToast('☀️ 책상 거치대 모드: 화면이 꺼지지 않아요!');
+      wakeLockSentinel.addEventListener('release', () => {
+        wakeLockSentinel = null;
+      });
+    }
+  } catch {
+    showToast('화면 켜짐 유지를 켤 수 없어요.');
+  }
+}
+
+function initPwaAndFullscreen() {
+  if ('serviceWorker' in navigator) {
+    navigator.serviceWorker.register('./sw.js').catch(() => {});
+  }
+
+  const isStandalone =
+    window.matchMedia('(display-mode: fullscreen)').matches ||
+    window.matchMedia('(display-mode: standalone)').matches ||
+    window.navigator.standalone === true;
+
+  const dismissed = sessionStorage.getItem('install_banner_dismissed') === '1';
+  if (!isStandalone && !dismissed) {
+    $('#install-banner').hidden = false;
+  }
+
+  window.addEventListener('beforeinstallprompt', (e) => {
+    e.preventDefault();
+    deferredInstallPrompt = e;
+    if (!isStandalone) $('#install-banner').hidden = false;
+  });
+
+  document.addEventListener('fullscreenchange', () => {
+    $('#btn-toggle-fullscreen').classList.toggle('is-on', Boolean(document.fullscreenElement));
+  });
+}
+
+// ============================================================================
+// Event Binding
+// ============================================================================
+
+function switchTab(tabName) {
+  sound.playPop();
+  $$('.nav-tab').forEach((btn) => btn.classList.toggle('is-active', btn.dataset.tab === tabName));
+  $$('.view-pane').forEach((pane) => pane.classList.toggle('is-active', pane.id === `view-${tabName}`));
+}
+
+function shiftSelectedDate(deltaDays) {
+  const d = parseDateKey(selectedDateKey);
+  d.setDate(d.getDate() + deltaDays);
+  selectedDateKey = formatDateKey(d);
+  calendarViewDate = new Date(d.getFullYear(), d.getMonth(), 1);
+  sound.playPop();
+  renderAll();
+}
+
+function bindEvents() {
+  $$('.nav-tab').forEach((btn) => {
+    btn.addEventListener('click', () => switchTab(btn.dataset.tab));
+  });
+
+  $('#btn-open-timer').addEventListener('click', () => {
+    sound.playPop();
+    openModal('modal-timer');
+    updateTimerDisplay();
+  });
+
+  $('#btn-toggle-sound').addEventListener('click', () => {
+    state.config.soundMuted = !state.config.soundMuted;
+    saveState();
+    renderHeader();
+    if (!state.config.soundMuted) sound.playPop();
+    showToast(state.config.soundMuted ? '🔇 소리를 껐어요.' : '🔊 소리를 켰어요!');
+  });
+
+  $('#btn-toggle-fullscreen').addEventListener('click', toggleFullscreen);
+  $('#btn-toggle-wakelock').addEventListener('click', toggleWakeLock);
+
+  $('#btn-open-parent').addEventListener('click', () => {
+    sound.playPop();
+    openPinModal('⚙️ 엄마·아빠 설정', '비밀번호 4자리를 입력해 주세요. (기본: 1234)', openAdminPanel);
+  });
+
+  $('#btn-install-pwa').addEventListener('click', async () => {
+    if (deferredInstallPrompt) {
+      deferredInstallPrompt.prompt();
+      const res = await deferredInstallPrompt.userChoice;
+      deferredInstallPrompt = null;
+      if (res.outcome === 'accepted') {
+        $('#install-banner').hidden = true;
+        showToast('🎉 홈 화면에 설치되었어요!');
+      }
+    } else {
+      openModal('modal-install');
+    }
+  });
+
+  $('#btn-dismiss-install').addEventListener('click', () => {
+    $('#install-banner').hidden = true;
+    sessionStorage.setItem('install_banner_dismissed', '1');
+  });
+
+  $('#btn-trigger-fs-now').addEventListener('click', () => {
+    closeModal('modal-install');
+    toggleFullscreen();
+  });
+
+  $('#btn-tap-pet').addEventListener('click', handleTapPet);
+  $('#btn-quick-gacha')?.addEventListener('click', () => switchTab('stickers'));
+  $('#btn-pull-gacha')?.addEventListener('click', handlePullGacha);
+
+  $('#btn-speak-next').addEventListener('click', (e) => {
+    const text = e.currentTarget.dataset.speak;
+    sound.playPop();
+    if (text) {
+      sound.speak(text);
+      showToast(`📢 ${text}`);
+    }
+  });
+
+  $('#btn-cheer-hug').addEventListener('click', (e) => {
+    sound.playBlockClear();
+    confetti.burst(40, e.clientX, e.clientY);
+    spawnFloatPopup('💖 파이팅!', e.clientX, e.clientY, 'coral');
+    renderPetCard('엄마·아빠 응원 힘 듬뿍 받았어! 오늘도 멋지게 해 보자! 💪✨');
+  });
+
+  $('#btn-prev-day').addEventListener('click', () => shiftSelectedDate(-1));
+  $('#btn-next-day').addEventListener('click', () => shiftSelectedDate(1));
+  $('#btn-go-today').addEventListener('click', () => {
+    selectedDateKey = formatDateKey(new Date());
+    const d = parseDateKey(selectedDateKey);
+    calendarViewDate = new Date(d.getFullYear(), d.getMonth(), 1);
+    sound.playPop();
+    renderAll();
+  });
+
+  // Delegated interactive handlers
+  document.addEventListener('click', (e) => {
+    const focusBtn = e.target.closest('[data-focus-min]');
+    if (focusBtn) {
+      e.stopPropagation();
+      sound.playPop();
+      setTimerMinutes(Number(focusBtn.dataset.focusMin), focusBtn.dataset.focusTitle);
+      openModal('modal-timer');
+      return;
+    }
+
+    const missionTile = e.target.closest('[data-mission-id]');
+    if (missionTile) {
+      handleToggleMission(missionTile.dataset.missionId, e);
+      return;
+    }
+
+    const bonusTile = e.target.closest('[data-bonus-id]');
+    if (bonusTile) {
+      handleToggleBonus(bonusTile.dataset.bonusId, e);
+      return;
+    }
+
+    const selectDateEl = e.target.closest('[data-select-date]');
+    if (selectDateEl) {
+      selectedDateKey = selectDateEl.dataset.selectDate;
+      sound.playPop();
+      renderAll();
+      return;
+    }
+
+    const calDateEl = e.target.closest('[data-cal-date]');
+    if (calDateEl) {
+      selectedDateKey = calDateEl.dataset.calDate;
+      switchTab('today');
+      renderAll();
+      return;
+    }
+
+    const buyBtn = e.target.closest('[data-buy-id]');
+    if (buyBtn) {
+      handleBuyShopItem(buyBtn.dataset.buyId);
+      return;
+    }
+
+    const couponBtn = e.target.closest('[data-toggle-coupon]');
+    if (couponBtn) {
+      const c = state.coupons.find((cp) => cp.id === couponBtn.dataset.toggleCoupon);
+      if (c) {
+        c.used = !c.used;
+        sound.playPop();
+        saveState();
+        renderShop();
+      }
+      return;
+    }
+
+    const closeBtn = e.target.closest('[data-close-modal]');
+    if (closeBtn) {
+      sound.playPop();
+      closeModal(closeBtn.dataset.closeModal);
+    }
+  });
+
+  $('#btn-claim-day-star').addEventListener('click', handleClaimDailyStar);
+
+  $('#btn-reset-day').addEventListener('click', () => {
+    const rec = getDayRecord(selectedDateKey);
+    rec.checkedIds = [];
+    rec.bonusIds = [];
+    sound.playUncheck();
+    saveState();
+    renderAll();
+    showToast('오늘 체크를 초기화했어요.');
+  });
+
+  // Simple 2 Study Trackers
+  $('#btn-add-book').addEventListener('click', (e) => {
+    state.booksRead += 1;
+    checkAndUnlockBadges();
+    sound.playCheck(2);
+    spawnFloatPopup('📚 +1권!', e.clientX, e.clientY, 'mint');
+    saveState();
+    renderAll();
+  });
+
+  $('#btn-add-math').addEventListener('click', (e) => {
+    state.mathPages += 2;
+    checkAndUnlockBadges();
+    sound.playCheck(2);
+    spawnFloatPopup('🔢 +2쪽!', e.clientX, e.clientY, 'gold');
+    saveState();
+    renderAll();
+  });
+
+  // Calendar Month Switch
+  $('#btn-cal-prev').addEventListener('click', () => {
+    calendarViewDate = new Date(calendarViewDate.getFullYear(), calendarViewDate.getMonth() - 1, 1);
+    sound.playPop();
+    renderCalendar();
+  });
+  $('#btn-cal-next').addEventListener('click', () => {
+    calendarViewDate = new Date(calendarViewDate.getFullYear(), calendarViewDate.getMonth() + 1, 1);
+    sound.playPop();
+    renderCalendar();
+  });
+
+  $('#btn-close-celebrate').addEventListener('click', () => {
+    sound.playPop();
+    closeModal('modal-celebrate');
+  });
+
+  // Timer controls
+  $$('.preset-chip').forEach((chip) => {
+    chip.addEventListener('click', () => {
+      sound.playPop();
+      setTimerMinutes(Number(chip.dataset.minutes));
+    });
+  });
+  $('#btn-timer-start').addEventListener('click', toggleTimerStart);
+  $('#btn-timer-reset').addEventListener('click', () => {
+    sound.playPop();
+    setTimerMinutes(Math.round(timerTotalSec / 60));
+  });
+
+  // PIN keypad
+  $('#pin-keypad').addEventListener('click', (e) => {
+    const btn = e.target.closest('[data-pin]');
+    if (btn) handlePinKey(btn.dataset.pin);
+  });
+
+  // Admin tabs
+  $$('.admin-tab').forEach((tab) => {
+    tab.addEventListener('click', () => {
+      sound.playPop();
+      const target = tab.dataset.adminTab;
+      $$('.admin-tab').forEach((t) => t.classList.toggle('is-active', t === tab));
+      $$('.admin-pane').forEach((p) => p.classList.toggle('is-active', p.id === `admin-pane-${target}`));
+    });
+  });
+
+  $('#btn-save-profile').addEventListener('click', () => {
+    const pin = $('#adm-pin').value.trim();
+    if (!/^\d{4}$/.test(pin)) {
+      showToast('비밀번호는 숫자 4자리로 입력해 주세요.');
+      return;
+    }
+    const cfg = state.config;
+    cfg.childName = $('#adm-child-name').value.trim() || '지우';
+    cfg.vacationTitle = $('#adm-vacation-title').value.trim() || '겨울방학 학습 루틴';
+    cfg.seasonBadge = $('#adm-season-badge').value.trim() || '❄️ 겨울방학';
+    cfg.ddayLabel = $('#adm-dday-label').value.trim();
+    cfg.ddayDate = $('#adm-dday-date').value;
+    cfg.goalStars = Math.max(5, Number($('#adm-goal-stars').value) || 20);
+    cfg.cheerMessage = $('#adm-cheer-msg').value.trim() || cfg.cheerMessage;
+    cfg.parentPin = pin;
+    cfg.requireParentPin = $('#adm-require-pin').checked;
+    cfg.voiceAlarmEnabled = $('#adm-voice-alarm').checked;
+
+    saveState();
+    renderAll();
+    sound.playBlockClear();
+    showToast('✅ 설정이 저장되었어요!');
+  });
+
+  $('#adm-daytype-seg').addEventListener('click', (e) => {
+    const btn = e.target.closest('[data-dtype]');
+    if (!btn) return;
+    adminDayType = btn.dataset.dtype;
+    renderAdminRoutines();
+  });
+
+  $('#adm-daytype-summary').addEventListener('change', (e) => {
+    state.config.dayTypeMeta[adminDayType].summary = e.target.value.trim();
+    saveState();
+    renderAll();
+  });
+
+  $('#adm-routine-list').addEventListener('click', (e) => {
+    const delBtn = e.target.closest('[data-del-routine]');
+    if (!delBtn) return;
+    state.config.schedules[adminDayType].splice(Number(delBtn.dataset.delRoutine), 1);
+    saveState();
+    renderAdminRoutines();
+    renderAll();
+  });
+
+  $('#btn-add-routine').addEventListener('click', () => {
+    const title = $('#adm-new-title').value.trim();
+    if (!title) return;
+    state.config.schedules[adminDayType].push({
+      id: `custom_${Date.now()}`,
+      block: $('#adm-new-block').value,
+      emoji: $('#adm-new-emoji').value.trim() || '✏️',
+      time: $('#adm-new-time').value.trim() || '자유 시간',
+      title,
+      focusMinutes: $('#adm-new-timer').checked ? 15 : undefined,
+    });
+    $('#adm-new-title').value = '';
+    $('#adm-new-time').value = '';
+    $('#adm-new-timer').checked = false;
+    saveState();
+    renderAdminRoutines();
+    renderAll();
+    showToast('➕ 새 할 일이 추가되었어요!');
+  });
+
+  $('#adm-bonus-list').addEventListener('change', (e) => {
+    const eIdx = e.target.dataset.bonusEditEmoji;
+    const tIdx = e.target.dataset.bonusEditTitle;
+    if (eIdx !== undefined) state.config.bonusMissions[Number(eIdx)].emoji = e.target.value.trim() || '✨';
+    if (tIdx !== undefined) state.config.bonusMissions[Number(tIdx)].title = e.target.value.trim();
+    saveState();
+    renderTodayMissions();
+  });
+
+  $('#adm-shop-list').addEventListener('click', (e) => {
+    const delBtn = e.target.closest('[data-del-shop]');
+    if (!delBtn) return;
+    state.config.shopItems.splice(Number(delBtn.dataset.delShop), 1);
+    saveState();
+    renderAdminRewards();
+    renderShop();
+  });
+
+  $('#btn-add-shop').addEventListener('click', () => {
+    const title = $('#adm-shop-title').value.trim();
+    const cost = Math.max(1, Number($('#adm-shop-cost').value) || 3);
+    if (!title) return;
+    state.config.shopItems.push({
+      id: `shop_${Date.now()}`,
+      emoji: $('#adm-shop-emoji').value.trim() || '🎁',
+      title,
+      desc: '엄마·아빠가 준비한 특별 보상!',
+      cost,
+    });
+    $('#adm-shop-title').value = '';
+    saveState();
+    renderAdminRewards();
+    renderShop();
+    showToast('🎁 상점 교환권이 추가되었어요!');
+  });
+
+  $('#btn-gift-star').addEventListener('click', () => {
+    const prev = getPetStage(state.totalStarsEarned);
+    state.totalStarsEarned += 1;
+    state.availableStars += 1;
+    checkAndUnlockBadges();
+    const next = getPetStage(state.totalStarsEarned);
+    saveState();
+    renderAll();
+    sound.playBlockClear();
+    showToast('⭐ 칭찬 별 +1개를 선물했어요!');
+    if (next.level > prev.level) {
+      closeModal('modal-admin');
+      triggerEvolutionModal(next);
+    }
+  });
+
+  $('#btn-deduct-star').addEventListener('click', () => {
+    state.availableStars = Math.max(0, state.availableStars - 1);
+    saveState();
+    renderAll();
+    showToast('쓸 수 있는 별을 1개 조정했어요.');
+  });
+
+  $('#btn-export-json').addEventListener('click', () => {
+    const blob = new Blob([JSON.stringify(state, null, 2)], { type: 'application/json' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `vacation-routine-backup-${formatDateKey(new Date())}.json`;
+    a.click();
+    URL.revokeObjectURL(url);
+    showToast('⬇️ 백업 파일을 저장했어요!');
+  });
+
+  $('#input-import-json').addEventListener('change', async (e) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    try {
+      const parsed = JSON.parse(await file.text());
+      if (!parsed.config || !parsed.days) throw new Error('invalid');
+      state = { ...createInitialState(), ...parsed };
+      saveState();
+      renderAll();
+      closeModal('modal-admin');
+      showToast('⬆️ 백업을 복원했어요!');
+    } catch {
+      showToast('올바른 백업 파일이 아니에요.');
+    }
+    e.target.value = '';
+  });
+
+  $('#btn-reset-all').addEventListener('click', () => {
+    if (!confirm('정말 모든 기록을 처음 상태로 초기화할까요?')) return;
+    state = createInitialState();
+    saveState();
+    renderAll();
+    closeModal('modal-admin');
+    showToast('초기화가 완료되었어요.');
+  });
+}
+
+function init() {
+  bindEvents();
+  initPwaAndFullscreen();
+  setTimerMinutes(15);
+  renderAll();
+  setInterval(updateClockAndAlarms, 15000);
+}
+
+init();
